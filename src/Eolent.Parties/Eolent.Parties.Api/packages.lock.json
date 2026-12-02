@@ -177,8 +177,8 @@
         "dependencies": {
           "Eolent.Kernel": "[0.2.0-alpha.2, )",
           "Eolent.Kernel.Validation": "[0.2.0-alpha.2, )",
-          "Eolent.Parties.Contracts": "[0.2.0-alpha.1, )",
-          "Eolent.Parties.Domain": "[0.2.0-alpha.1, )"
+          "Eolent.Parties.Contracts": "[0.2.0-alpha.2, )",
+          "Eolent.Parties.Domain": "[0.2.0-alpha.2, )"
         }
       },
       "eolent.parties.contracts": {
@@ -194,9 +194,9 @@
         "type": "Project",
         "dependencies": {
           "Eolent.Kernel.Data": "[0.2.0-alpha.2, )",
-          "Eolent.Parties.Application": "[0.2.0-alpha.1, )",
-          "Eolent.Parties.Contracts": "[0.2.0-alpha.1, )",
-          "Eolent.Parties.Domain": "[0.2.0-alpha.1, )"
+          "Eolent.Parties.Application": "[0.2.0-alpha.2, )",
+          "Eolent.Parties.Contracts": "[0.2.0-alpha.2, )",
+          "Eolent.Parties.Domain": "[0.2.0-alpha.2, )"
         }
       },
       "Eolent.Kernel.Data": {
