@@ -6,7 +6,11 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ### Added
 
-- **The OpenAPI description of the module as a golden file**, `openapi/parties.v1.json`: `OpenApiTests` serves the description of a host with Parties only (the kernel's `MapEolentOpenApi`, which also checks the manifest's operations) and fails when it differs from the file. The React implementation, eolent-parties-react, generates its types from it. After changing an endpoint run the tests with `EOLENT_UPDATE_OPENAPI=1` and commit the file. The description is the one `0.2.0-alpha.1` serves; no endpoint changed. Its paths and schemas are the Parties part of the kernel's `erp.v1.json` at `0.2.0-alpha.1`, unchanged. Its `info.version` (`1.0.0`) is the version of the `v1` API, not of the package. Known, from the kernel's generator: the `application/json` body of each PATCH lists every field as required, although the server reads both PATCH content types as a JSON Merge Patch and accepts a partial body; a client sends `application/merge-patch+json`, which has no required field.
+- **The OpenAPI description of the module as a golden file**, `openapi/parties.v1.json`: `OpenApiTests` serves the description of a host with Parties only (the kernel's `MapEolentOpenApi`, which also checks the manifest's operations) and fails when it differs from the file. The React implementation, eolent-parties-react, generates its types from it. After changing an endpoint run the tests with `EOLENT_UPDATE_OPENAPI=1` and commit the file. The description is the one `0.2.0-alpha.1` serves; no endpoint changed. Its paths and schemas are the Parties part of the kernel's `erp.v1.json` at `0.2.0-alpha.1`, unchanged. Its `info.version` (`1.0.0`) is the version of the `v1` API, not of the package.
+
+### Changed
+
+- **Built on the kernel `0.2.0-alpha.2`** (`EolentKernelVersion`). Its OpenAPI generation no longer lists required properties in any body of a PATCH, because a PATCH reads every content type it accepts as a JSON Merge Patch: `openapi/parties.v1.json` loses the `required` lists of the five `application/json` PATCH bodies, so a client generated from it may send a partial body with either content type. No endpoint changed. The kernel's release also pins old transitive packages to supported versions, which changes the lock files.
 
 ## 0.2.0-alpha.1 (the first release from this repository)
 
