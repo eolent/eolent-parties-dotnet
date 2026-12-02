@@ -984,18 +984,7 @@
                       "null"
                     ]
                   }
-                },
-                "required": [
-                  "name",
-                  "kind",
-                  "registrationNumber",
-                  "taxNumber",
-                  "country",
-                  "email",
-                  "phone",
-                  "language",
-                  "note"
-                ]
+                }
               }
             }
           }
@@ -2002,17 +1991,7 @@
                       "null"
                     ]
                   }
-                },
-                "required": [
-                  "type",
-                  "line1",
-                  "line2",
-                  "city",
-                  "postalCode",
-                  "region",
-                  "country",
-                  "isPrimary"
-                ]
+                }
               }
             }
           }
@@ -3896,12 +3875,7 @@
                     ],
                     "format": "uuid"
                   }
-                },
-                "required": [
-                  "position",
-                  "validFrom",
-                  "reportsToMembershipId"
-                ]
+                }
               }
             }
           }
@@ -5560,17 +5534,7 @@
                       "null"
                     ]
                   }
-                },
-                "required": [
-                  "firstName",
-                  "lastName",
-                  "title",
-                  "email",
-                  "phone",
-                  "language",
-                  "note",
-                  "confirmDistinct"
-                ]
+                }
               }
             }
           }
@@ -6970,10 +6934,7 @@
                       "type": "string"
                     }
                   }
-                },
-                "required": [
-                  "texts"
-                ]
+                }
               }
             }
           }
