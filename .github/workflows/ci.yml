@@ -90,7 +90,7 @@ jobs:
           repository: eolent/eolent
           ref: ${{ env.HUB_REF }}
           path: hub
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: "Parties (D4 has no test of its own: documents in other modules keep their own snapshots and the module reaches into none)"
