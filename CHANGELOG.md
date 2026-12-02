@@ -4,6 +4,10 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+## 0.2.0-alpha.2
+
+**Upgrade from `0.2.0-alpha.1`:** this version needs the kernel `0.2.0-alpha.2` or later in the `0.2` minor. Raise `EolentVersion` to `0.2.0-alpha.2` (if it is lower) and `Eolent.Parties` to `0.2.0-alpha.2` in `Directory.Packages.props`, then restore. There is no schema change, and no endpoint changed; a client generated from the description may now send a partial `application/json` PATCH body.
+
 ### Added
 
 - **The OpenAPI description of the module as a golden file**, `openapi/parties.v1.json`: `OpenApiTests` serves the description of a host with Parties only (the kernel's `MapEolentOpenApi`, which also checks the manifest's operations) and fails when it differs from the file. The React implementation, eolent-parties-react, generates its types from it. After changing an endpoint run the tests with `EOLENT_UPDATE_OPENAPI=1` and commit the file. The description is the one `0.2.0-alpha.1` serves; no endpoint changed. Its paths and schemas are the Parties part of the kernel's `erp.v1.json` at `0.2.0-alpha.1`, unchanged. Its `info.version` (`1.0.0`) is the version of the `v1` API, not of the package.
