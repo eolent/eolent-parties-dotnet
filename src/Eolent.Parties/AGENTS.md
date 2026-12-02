@@ -1,12 +1,12 @@
 # AGENTS.md: the Parties module
 
-Guidance for AI coding agents (and humans) working on this module. Read the repository's root `AGENTS.md` first; this file only adds what is specific to the module.
+Guidance for AI coding agents (and humans) working on this module. Read the repository's root `AGENTS.md` first (this module has a repository of its own, eolent-parties-dotnet, and uses the kernel as packages); this file only adds what is specific to the module.
 
 ## What the module is
 
-A module of Eolent (ADR 0004 layout): companies (legal entities and real people acting as one), their addresses, and (in later steps) people, memberships and the reporting hierarchy. Other modules point at a company by id and read it through `ICompanyLookup` in the Contracts project (ADR 0009). The PRD is `docs/prd/parties.md` and the ERD `docs/erd/parties.md` in the hub; **the PRD and the ERD come first; the code follows them.**
+A module of Eolent (ADR 0004 layout): companies (legal entities and real people acting as one), their addresses, and (in later steps) people, memberships and the reporting hierarchy. Other modules point at a company by id and read it through `ICompanyLookup` in the Contracts project (ADR 0009). The PRD is `docs/prd/parties.md` and the ERD `docs/erd/parties.md` in the hub, eolent/eolent; **the PRD and the ERD come first; the code follows them.**
 
-Built so far: companies and addresses (PRD C1 to C5, D1, K1, X1 and X2 through the endpoint conventions). Not yet: people, memberships, relationship names, erasure, legacy lookup, the other events. Every test names the requirement it proves with `[Trait("requirement", "C1")]`; the hub's `scripts/requirements-check.mjs` lists the requirements that have no test.
+What is built is what has tests: every test names the PRD requirement it proves with `[Trait("requirement", "C1")]`, and CI runs the hub's `scripts/requirements-check.mjs`, which fails on a requirement with no test (the one exception, D4, is listed in the workflow with its reason).
 
 Decisions of the build (to confirm): the one-primary-address rule uses a nullable marker column in a unique index (portable on both databases, equivalent to the ERD's partial index); moving the primary flag takes two saves, old flag first, so an interrupted move leaves no primary rather than two; removing the primary address promotes the oldest remaining one; the list's `q` search is not paged.
 
@@ -21,7 +21,7 @@ Decisions of the build (to confirm): the one-primary-address rule uses a nullabl
 | `Eolent.Parties.Api` | `module.json`, `PartiesModule`, endpoints | Application, Infrastructure, Contracts |
 | `Eolent.Parties` | the package that references the layers | |
 
-Architecture tests (`tests/Eolent.Architecture.Tests`) and the banned-API analyzer fail a build that breaks these rules. Another module is used through its `Contracts` project only, and only if `module.json` lists it under `dependencies` (ADR 0009).
+The architecture tests (`tests/Eolent.Parties.Tests/ArchitectureTests.cs`, the published `Eolent.Architecture` rules) and the banned-API analyzer fail a build that breaks these rules. Another module is used through its `Contracts` project only, and only if `module.json` lists it under `dependencies` (ADR 0009).
 
 ## How to add things (do it in this order)
 
@@ -38,7 +38,7 @@ Architecture tests (`tests/Eolent.Architecture.Tests`) and the banned-API analyz
 - Never set `Version` yourself; the data layer does. A change endpoint must call `CheckIfMatch` before it looks at the body.
 - Do not reference another module's tables, entities or Infrastructure. Use its `Contracts` lookups, and keep only its ids in your tables.
 - A document that must not change after it is issued takes a snapshot of what it needs from other modules (ADR 0009, rule 4).
-- The module ships no migrations: the application owns them (`docs/data-layer.md`).
+- The module ships no migrations: the application owns them (`docs/data-layer.md` of eolent-dotnet).
 
 ## What the platform does for you (so you do not write it again)
 
@@ -48,6 +48,6 @@ Architecture tests (`tests/Eolent.Architecture.Tests`) and the banned-API analyz
 
 ## Tests
 
-`dotnet test tests/Eolent.Parties.Tests`. Write the rules as tests of the use cases with the store replaced by a list in memory (see `CompanyServiceTests`); add a test on a real database for anything the database enforces (unique indexes, constraints) in the data tests of the repository. Name each test after the PRD requirement it checks.
+`dotnet test tests/Eolent.Parties.Tests`. Write the rules as tests of the use cases with the store replaced by a list in memory (see `CompanyServiceTests`); add a test on a real database for anything the database enforces (unique indexes, constraints) in `tests/Shared/PartiesContract`, which `DatabaseTests` runs on PostgreSQL and SQL Server. Name each test after the PRD requirement it checks.
 
-The store tests of the template run on the in-memory provider: they do not check how a query is translated or how the database compares text and ids. Text search (`Contains`) follows the database collation: on SQL Server it is usually case-insensitive and on PostgreSQL case-sensitive, so decide the rule you want and normalise in the store. The repository's data tests check the patterns the template uses (paging by sort value and id) on a real PostgreSQL and SQL Server (`KeysetPagingContract`); add a test there for any other query shape you introduce.
+The store tests of the template run on the in-memory provider: they do not check how a query is translated or how the database compares text and ids. Text search (`Contains`) follows the database collation: on SQL Server it is usually case-insensitive and on PostgreSQL case-sensitive, so decide the rule you want and normalise in the store. The kernel's data tests check the patterns the template uses (paging by sort value and id) on a real PostgreSQL and SQL Server (`KeysetPagingContract` in eolent-dotnet); add a test to `PartiesDataContract` for any other query shape you introduce.
