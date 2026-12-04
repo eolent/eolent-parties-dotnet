@@ -96,6 +96,49 @@ public sealed class HttpTests : IDisposable
     }
 
     [Fact]
+    [Trait("requirement", "X1")]
+    public async Task Every_change_reads_a_partial_application_json_body_as_a_merge_patch()
+    {
+        // The OpenAPI description lists no required property for a PATCH body in either content type: each endpoint keeps what the body leaves out.
+        var client = _host.Client(PartiesHost.Admin);
+        async Task<(System.Text.Json.JsonElement Body, string ETag)> PatchAsync(string url, object body, string etag)
+        {
+            var response = await OkAsync(await client.SendAsync(Request(HttpMethod.Patch, url, body, etag)), HttpStatusCode.OK);
+            return (await PartiesHost.ReadAsync(response), response.Headers.ETag!.Tag);
+        }
+
+        async Task<string> ETagAsync(string url) => (await OkAsync(await client.GetAsync(url), HttpStatusCode.OK)).Headers.ETag!.Tag;
+
+        var (companyId, companyTag) = await CreateCompanyAsync(client, "Partial Ltd");
+        var (company, _) = await PatchAsync($"/api/v1/companies/{companyId}", new { name = "Partial Renamed" }, companyTag);
+        Assert.Equal("Partial Renamed", company.GetProperty("name").GetString());
+        Assert.Equal("legalEntity", company.GetProperty("kind").GetString());
+
+        var added = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, $"/api/v1/companies/{companyId}/addresses", new { type = "postal", line1 = "Main 1", city = "Brno", country = "CZ" }, await ETagAsync($"/api/v1/companies/{companyId}"), "pa-1")));
+        var addressId = (await PartiesHost.ReadAsync(added)).GetProperty("addresses")[0].GetProperty("id").GetString();
+        var (withAddress, _) = await PatchAsync($"/api/v1/companies/{companyId}/addresses/{addressId}", new { city = "Praha" }, added.Headers.ETag!.Tag);
+        var address = withAddress.GetProperty("addresses")[0];
+        Assert.Equal("Praha", address.GetProperty("city").GetString());
+        Assert.Equal("Main 1", address.GetProperty("line1").GetString());
+
+        var personId = (await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/people", new { firstName = "Jana", lastName = "Novak" }, idempotencyKey: "pp-1"))))).GetProperty("id").GetString();
+        var (person, _) = await PatchAsync($"/api/v1/people/{personId}", new { email = "jana@example.com" }, await ETagAsync($"/api/v1/people/{personId}"));
+        Assert.Equal("jana@example.com", person.GetProperty("email").GetString());
+        Assert.Equal("Jana", person.GetProperty("firstName").GetString());
+
+        var names = await PartiesHost.ReadAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/relationship-names/starting-set")));
+        var nameId = names.GetProperty("items")[0].GetProperty("id").GetString();
+        var code = names.GetProperty("items")[0].GetProperty("code").GetString();
+        var (name, _) = await PatchAsync($"/api/v1/relationship-names/{nameId}", new { texts = new { en = "Renamed role" } }, await ETagAsync($"/api/v1/relationship-names/{nameId}"));
+        Assert.Equal(code, name.GetProperty("code").GetString());
+
+        var membershipId = (await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/memberships", new { companyId, personId, relationshipNameId = nameId, validFrom = "2020-01-01" }, idempotencyKey: "pm-1"))))).GetProperty("id").GetString();
+        var (membership, _) = await PatchAsync($"/api/v1/memberships/{membershipId}", new { position = "Head of sales" }, await ETagAsync($"/api/v1/memberships/{membershipId}"));
+        Assert.Equal("Head of sales", membership.GetProperty("position").GetString());
+        Assert.Equal("2020-01-01", membership.GetProperty("validFrom").GetString());
+    }
+
+    [Fact]
     [Trait("requirement", "X2")]
     public async Task Creating_with_the_same_idempotency_key_twice_makes_one_company()
     {
