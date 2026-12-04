@@ -83,6 +83,8 @@ public sealed class PartiesHost : IAsyncDisposable
         _app.UseEolentTenancy();
         _app.UseEolentAuthorization();
         _app.MapEolentParties();
+        // The OpenAPI description of the module alone; OpenApiTests keeps it as the golden file openapi/parties.v1.json, from which eolent-parties-react generates its types.
+        _app.MapEolentOpenApi(options => options.Title = "Eolent Parties");
         _app.StartAsync().GetAwaiter().GetResult();
     }
 
