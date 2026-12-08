@@ -4,6 +4,16 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+## 0.2.0-alpha.6
+
+**The version jumps from `0.2.0-alpha.2` to `0.2.0-alpha.6`:** from this release on, the whole of Eolent has one version (hub ADR 0024), so this module takes the version of the kernel it is released with. Versions `0.2.0-alpha.3` to `0.2.0-alpha.5` do not exist for it.
+
+**Upgrade from `0.2.0-alpha.2`:** this version needs the kernel `0.2.0-alpha.6` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.6` in `Directory.Packages.props`, then restore.
+
+### Changed
+
+- **Built on the kernel `0.2.0-alpha.6`** (`EolentKernelVersion`). The module's code did not change.
+
 ## 0.2.0-alpha.2
 
 **Upgrade from `0.2.0-alpha.1`:** this version needs the kernel `0.2.0-alpha.2` or later in the `0.2` minor. Raise `EolentVersion` to `0.2.0-alpha.2` (if it is lower) and `Eolent.Parties` to `0.2.0-alpha.2` in `Directory.Packages.props`, then restore. There is no schema change, and no endpoint changed; a client generated from the description may now send a partial `application/json` PATCH body.

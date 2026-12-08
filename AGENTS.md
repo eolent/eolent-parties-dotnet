@@ -29,7 +29,7 @@ build/                      the package checks and the release gate, as in the k
 
 - One version for every package of this repository (`<Version>` in `Directory.Build.props`), and the `version` of `module.json` equals it (hub ADR 0004 as amended by ADR 0013: lockstep per repository).
 - `EolentKernelVersion` in `Directory.Packages.props` is the kernel release this builds against. While the major version is `0`, a version of Parties supports one kernel minor: `0.2.x` of Parties needs a `0.2` kernel. The hub's module catalog (`modules/catalog.json`) records the range.
-- The .NET and the React implementation of the module (`eolent-parties-react`) are released together with the same version.
+- One version for all of Eolent (hub ADR 0013, amended): the module is released with every kernel release, with the kernel's version, even when nothing in it changed, and its .NET and React implementations release together. A fix between two kernel releases takes the kernel's version with one more number (`0.2.0-alpha.6.1`), which sorts after it and before the next kernel release. So `EolentKernelVersion` equals `<Version>` at a release.
 
 ## Tests
 
