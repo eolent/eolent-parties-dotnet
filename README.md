@@ -10,7 +10,7 @@ In an application made with `dotnet new eolent-saas` (or `eolent new`), at the s
 
 ```xml
 <!-- Directory.Packages.props -->
-<PackageVersion Include="Eolent.Parties" Version="0.2.0-alpha.7" />
+<PackageVersion Include="Eolent.Parties" Version="0.2.0-alpha.8" />
 
 <!-- the host project -->
 <PackageReference Include="Eolent.Parties" />
@@ -27,6 +27,7 @@ and give the application's context the module's model (`new PartiesModel()` in t
 
 | Version of `Eolent.Parties` | Kernel (`Eolent.Kernel*`) |
 |---|---|
+| `0.2.0-alpha.8` | `>=0.2.0-alpha.8 <0.3.0` |
 | `0.2.0-alpha.7` | `>=0.2.0-alpha.7 <0.3.0` |
 | `0.2.0-alpha.6` | `>=0.2.0-alpha.6 <0.3.0` |
 | `0.2.0-alpha.2` | `>=0.2.0-alpha.2 <0.3.0` |
