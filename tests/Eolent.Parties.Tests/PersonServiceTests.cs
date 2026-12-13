@@ -196,6 +196,20 @@ public sealed class PersonServiceTests
     }
 
     [Fact]
+    [Trait("requirement", "D3")]
+    public async Task An_erased_person_cannot_be_changed()
+    {
+        var (service, _, outbox) = Create();
+        var person = await service.CreateAsync(new CreatePerson("Jan", "Nowak"), CancellationToken.None);
+        person.ErasedAt = DateTimeOffset.UtcNow;
+        var events = outbox.Types.Count;
+        var refused = await RefusedAsync(() => service.UpdateAsync(person, Patch("""{ "firstName": "Honza" }"""), CancellationToken.None));
+        Assert.Equal("Parties.Person.Erased", Assert.Single(refused.Items).Code);
+        Assert.Equal("Jan", person.FirstName);
+        Assert.Equal(events, outbox.Types.Count);
+    }
+
+    [Fact]
     [Trait("requirement", "P3")]
     public async Task A_change_into_a_namesake_or_into_a_used_e_mail_is_refused()
     {
