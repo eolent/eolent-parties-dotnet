@@ -6,6 +6,8 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ### Changed
 
+- **A change to an erased person or company is refused** with `Parties.Person.Erased` / `Parties.Company.Erased` (validation error on `status`), the same code reactivating them already answered. This covers `PATCH` of a person or a company and adding, changing or removing an address of an erased company. Before, such a request wrote new personal data onto the placeholder; erasure cannot be undone (PRD D3), and the Kotlin implementation already refused it.
+
 - **The people list shows `companyIds` and `linkedCompanyId`** on every item, as a single person and a search already did (PRD P2, C4). The plain list used to answer an empty `companyIds` and a null `linkedCompanyId`; a search answered `companyIds` but no `linkedCompanyId`. The description (`openapi/parties.v1.json`) did not change. A page needs one query for the linked companies and one lookup of the memberships per person.
 
 ## 0.2.0-alpha.8

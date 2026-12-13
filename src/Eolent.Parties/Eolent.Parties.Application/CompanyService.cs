@@ -87,11 +87,21 @@ public sealed class CompanyService : ICompanyLookup
     public async Task<Company> GetRequiredAsync(Guid id, CancellationToken cancellationToken)
         => await _store.GetAsync(id, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
 
-    /// <summary>Applies a JSON Merge Patch to a loaded company and saves it. The caller has already checked the precondition of the version.</summary>
+    /// <summary>An erased company is a placeholder (D3): nothing is written back onto it.</summary>
+    private static void RefuseErased(Company company)
+    {
+        if (company.IsErased)
+        {
+            throw new EolentValidationException([new ValidationItem("Parties.Company.Erased", "status")]);
+        }
+    }
+
+    /// <summary>Applies a JSON Merge Patch to a loaded company and saves it. The caller has already checked the precondition of the version. An erased company is refused (D3).</summary>
     public async Task UpdateAsync(Company company, MergePatch patch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(company);
         ArgumentNullException.ThrowIfNull(patch);
+        RefuseErased(company);
         patch.ThrowIfInvalid();
         var draft = CompanyDraft.From(company, patch);
         new CompanyDraftValidator().Validate(draft).ThrowIfInvalid();
@@ -156,6 +166,7 @@ public sealed class CompanyService : ICompanyLookup
     {
         ArgumentNullException.ThrowIfNull(company);
         ArgumentNullException.ThrowIfNull(request);
+        RefuseErased(company);
         var draft = AddressDraft.From(request);
         new AddressDraftValidator().Validate(draft).ThrowIfInvalid();
         var address = new CompanyAddress { Id = _ids.NewId(), CompanyId = company.Id, CreatedAt = _time.GetUtcNow() };
@@ -174,6 +185,7 @@ public sealed class CompanyService : ICompanyLookup
     {
         ArgumentNullException.ThrowIfNull(company);
         ArgumentNullException.ThrowIfNull(patch);
+        RefuseErased(company);
         var address = company.Addresses.SingleOrDefault(a => a.Id == addressId) ?? throw EolentException.NotFound();
         patch.ThrowIfInvalid();
         if (patch.Get("isPrimary") == "false" && address.IsPrimary)
@@ -197,6 +209,7 @@ public sealed class CompanyService : ICompanyLookup
     public async Task RemoveAddressAsync(Company company, Guid addressId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(company);
+        RefuseErased(company);
         var address = company.Addresses.SingleOrDefault(a => a.Id == addressId) ?? throw EolentException.NotFound();
         var wasPrimary = address.IsPrimary;
         company.Addresses.Remove(address);
