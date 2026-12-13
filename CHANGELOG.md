@@ -8,6 +8,11 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 - **The Czech messages are complete:** `i18n/cs.json` had 13 of the 31 keys of `i18n/en.json`, so the other 18 answers (erased records, links to a person, the primary address, a membership's company, person, relationship name and manager, and the legacy identifiers) fell back to English. A test now requires the same keys and placeholders in both files.
 
+### Changed
+
+- **A change to an erased person or company is refused** with `Parties.Person.Erased` / `Parties.Company.Erased` (validation error on `status`), the same code reactivating them already answered. This covers `PATCH` of a person or a company and adding, changing or removing an address of an erased company. Before, such a request wrote new personal data onto the placeholder; erasure cannot be undone (PRD D3), and the Kotlin implementation already refused it.
+- **The people list shows `companyIds` and `linkedCompanyId`** on every item, as a single person and a search already did (PRD P2, C4). The plain list used to answer an empty `companyIds` and a null `linkedCompanyId`; a search answered `companyIds` but no `linkedCompanyId`. The description (`openapi/parties.v1.json`) did not change. A page needs one query for the linked companies and one lookup of the memberships per person.
+
 ## 0.2.0-alpha.8
 
 **Upgrade from `0.2.0-alpha.7`:** this version needs the kernel `0.2.0-alpha.8` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.8` in `Directory.Packages.props`, then restore. The module has no schema change.

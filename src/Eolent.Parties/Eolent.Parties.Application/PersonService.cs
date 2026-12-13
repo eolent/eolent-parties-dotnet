@@ -87,11 +87,16 @@ public sealed class PersonService : IPersonLookup
     public async Task<Person> GetRequiredAsync(Guid id, CancellationToken cancellationToken)
         => await _store.GetAsync(id, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
 
-    /// <summary>Applies a JSON Merge Patch to a loaded person and saves it. <c>confirmDistinct: true</c> in the patch confirms a namesake as a different human, like in <see cref="CreateAsync"/>.</summary>
+    /// <summary>Applies a JSON Merge Patch to a loaded person and saves it. An erased person is refused (D3). <c>confirmDistinct: true</c> in the patch confirms a namesake as a different human, like in <see cref="CreateAsync"/>.</summary>
     public async Task UpdateAsync(Person person, MergePatch patch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(person);
         ArgumentNullException.ThrowIfNull(patch);
+        if (person.IsErased)
+        {
+            throw new EolentValidationException([new ValidationItem("Parties.Person.Erased", "status")]);
+        }
+
         patch.ThrowIfInvalid();
         var draft = PersonDraft.From(person, patch);
         new PersonDraftValidator().Validate(draft).ThrowIfInvalid();
@@ -163,6 +168,10 @@ public sealed class PersonService : IPersonLookup
 
     /// <summary>The id of the company of kind <c>naturalPerson</c> that is the same human (C4), or null.</summary>
     public Task<Guid?> FindLinkedCompanyAsync(Guid personId, CancellationToken cancellationToken) => _store.FindLinkedCompanyAsync(personId, cancellationToken);
+
+    /// <summary>The linked company (C4) of each of these people that has one, by person id.</summary>
+    public Task<IReadOnlyDictionary<Guid, Guid>> FindLinkedCompaniesAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken)
+        => _store.FindLinkedCompaniesAsync(personIds, cancellationToken);
 
     /// <inheritdoc />
     public async Task<PersonInfo?> GetAsync(Guid id, CancellationToken cancellationToken)
