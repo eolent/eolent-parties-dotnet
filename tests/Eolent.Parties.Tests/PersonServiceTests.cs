@@ -130,6 +130,18 @@ public sealed class PersonServiceTests
     }
 
     [Fact]
+    [Trait("requirement", "P1")]
+    public async Task Two_names_of_the_longest_size_make_a_key_that_fits_the_column_and_a_longer_name_is_refused()
+    {
+        var (service, store, _) = Create();
+        var person = await service.CreateAsync(new CreatePerson(new string('a', 100), new string('b', 100)), CancellationToken.None);
+        Assert.Equal(201, person.NameKey.Length);
+        Assert.True(person.NameKey.Length <= PersonDraftValidator.NameKeyLength);
+        await RefusedAsync(() => service.CreateAsync(new CreatePerson(new string('a', 101), "Nowak"), CancellationToken.None));
+        Assert.Single(store.Rows);
+    }
+
+    [Fact]
     [Trait("requirement", "P3")]
     public void The_name_key_ignores_case_accents_spaces_and_the_order_of_the_names()
     {
