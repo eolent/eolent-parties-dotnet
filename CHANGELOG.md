@@ -4,6 +4,10 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+### Fixed
+
+- **The Czech messages are complete:** `i18n/cs.json` had 13 of the 31 keys of `i18n/en.json`, so the other 18 answers (erased records, links to a person, the primary address, a membership's company, person, relationship name and manager, and the legacy identifiers) fell back to English. A test now requires the same keys and placeholders in both files.
+
 ## 0.2.0-alpha.8
 
 **Upgrade from `0.2.0-alpha.7`:** this version needs the kernel `0.2.0-alpha.8` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.8` in `Directory.Packages.props`, then restore. The module has no schema change.
