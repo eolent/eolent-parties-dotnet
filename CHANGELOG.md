@@ -4,6 +4,10 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+### Fixed
+
+- **The answers of a change to a person show their links.** `PATCH`, deactivate, reactivate and erase of a person answered an empty `companyIds`, so a client that replaced what it held with the answer lost them. They now carry `companyIds` and `linkedCompanyId` like `GET /people/{id}` (after an erase the link is null, the memberships stay). A newly created person has none yet. The description (`openapi/parties.v1.json`) did not change.
+
 **Schema change:** `Person.NameKey` is now `nvarchar(255)` / `varchar(255)` (was 200). Add a migration to the application (`eolent migrations add WidenPersonNameKey`); widening a column keeps every row and the `(tenant, nameKey)` index is rebuilt by the database, so it is safe on existing data.
 
 ### Fixed
