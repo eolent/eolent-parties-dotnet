@@ -4,15 +4,12 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
-### Fixed
-
-- **The answers of a change to a person show their links.** `PATCH`, deactivate, reactivate and erase of a person answered an empty `companyIds`, so a client that replaced what it held with the answer lost them. They now carry `companyIds` and `linkedCompanyId` like `GET /people/{id}` (after an erase the link is null, the memberships stay). A newly created person has none yet. The description (`openapi/parties.v1.json`) did not change.
-
 **Schema change:** `Person.NameKey` is now `nvarchar(255)` / `varchar(255)` (was 200). Add a migration to the application (`eolent migrations add WidenPersonNameKey`); widening a column keeps every row and the `(tenant, nameKey)` index is rebuilt by the database, so it is safe on existing data.
 
 ### Fixed
 
 - **A person with a long name could be refused or fail on the database.** The key used to find namesakes is both names joined by a space (up to 201 characters when each is 100), but its column and rule held 200. Now the key may have 255 characters (`PersonDraftValidator.NameKeyLength`), so any two valid names fit. The names themselves are still limited to 100 characters each. The OpenAPI description did not change.
+- **The answers of a change to a person show their links.** `PATCH`, deactivate, reactivate and erase of a person answered an empty `companyIds`, so a client that replaced what it held with the answer lost them. They now carry `companyIds` and `linkedCompanyId` like `GET /people/{id}` (after an erase the link is null, the memberships stay). A newly created person has none yet. The description (`openapi/parties.v1.json`) did not change.
 - **The Czech messages are complete:** `i18n/cs.json` had 13 of the 31 keys of `i18n/en.json`, so the other 18 answers (erased records, links to a person, the primary address, a membership's company, person, relationship name and manager, and the legacy identifiers) fell back to English. A test now requires the same keys and placeholders in both files.
 
 ### Changed
