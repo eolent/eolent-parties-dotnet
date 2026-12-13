@@ -169,6 +169,10 @@ public sealed class PersonService : IPersonLookup
     /// <summary>The id of the company of kind <c>naturalPerson</c> that is the same human (C4), or null.</summary>
     public Task<Guid?> FindLinkedCompanyAsync(Guid personId, CancellationToken cancellationToken) => _store.FindLinkedCompanyAsync(personId, cancellationToken);
 
+    /// <summary>The linked company (C4) of each of these people that has one, by person id.</summary>
+    public Task<IReadOnlyDictionary<Guid, Guid>> FindLinkedCompaniesAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken)
+        => _store.FindLinkedCompaniesAsync(personIds, cancellationToken);
+
     /// <inheritdoc />
     public async Task<PersonInfo?> GetAsync(Guid id, CancellationToken cancellationToken)
     {

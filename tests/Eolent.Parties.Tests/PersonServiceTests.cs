@@ -49,6 +49,9 @@ public sealed class PersonServiceTests
 
         public Task<Guid?> FindLinkedCompanyAsync(Guid personId, CancellationToken cancellationToken) => Task.FromResult(Linked?.Invoke(personId));
 
+        public Task<IReadOnlyDictionary<Guid, Guid>> FindLinkedCompaniesAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyDictionary<Guid, Guid>>(personIds.Select(id => (Person: id, Company: Linked?.Invoke(id))).Where(static p => p.Company is not null).ToDictionary(static p => p.Person, static p => p.Company!.Value));
+
         public void Add(Person person) => Rows.Add(person);
 
         public void AddPair(PersonDistinctPair pair) => Pairs.Add(pair);
