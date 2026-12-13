@@ -46,6 +46,9 @@ public interface IPersonStore
     /// <summary>The id of the company of kind <c>naturalPerson</c> linked to this person, or null (C4).</summary>
     Task<Guid?> FindLinkedCompanyAsync(Guid personId, CancellationToken cancellationToken);
 
+    /// <summary>The linked company of each of these people that has one, by person id (C4): one query for a page of a list.</summary>
+    Task<IReadOnlyDictionary<Guid, Guid>> FindLinkedCompaniesAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken);
+
     /// <summary>Starts tracking a new person.</summary>
     void Add(Person person);
 

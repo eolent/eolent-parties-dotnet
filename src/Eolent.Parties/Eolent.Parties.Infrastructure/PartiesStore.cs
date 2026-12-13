@@ -371,6 +371,20 @@ public sealed class EfPersonStore : IPersonStore
         => await _context.Set<Company>().AsNoTracking().Where(c => c.PersonId == personId).Select(static c => (Guid?)c.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, Guid>> FindLinkedCompaniesAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(personIds);
+        if (personIds.Count == 0)
+        {
+            return new Dictionary<Guid, Guid>();
+        }
+
+        var ids = personIds.ToList();
+        var rows = await _context.Set<Company>().AsNoTracking().Where(c => c.PersonId != null && ids.Contains(c.PersonId.Value)).Select(static c => new { PersonId = c.PersonId!.Value, c.Id }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.GroupBy(static r => r.PersonId).ToDictionary(static g => g.Key, static g => g.First().Id);
+    }
+
+    /// <inheritdoc />
     public void Add(Person person)
     {
         ArgumentNullException.ThrowIfNull(person);

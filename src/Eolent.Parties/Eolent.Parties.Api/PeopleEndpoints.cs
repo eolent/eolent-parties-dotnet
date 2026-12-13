@@ -19,7 +19,7 @@ namespace Eolent.Parties.Api;
 
 /// <summary>
 /// A person as the API shows it. The legacy identifier is never shown (PRD G1). <c>linkedCompanyId</c> is the company of kind <c>naturalPerson</c> that is the same human (C4). <c>companyIds</c> are the companies
-/// the person is a member of today (P2). Both are filled on a single person and in a search, not in a plain list.
+/// the person is a member of today (P2). Both are filled on a single person and in a list or search.
 /// </summary>
 public sealed record PersonResponse(
     Guid Id,
@@ -109,6 +109,19 @@ internal static class PeopleEndpoints
     private static async Task<IReadOnlyList<Guid>> CompaniesOfAsync(IMembershipLookup memberships, Guid personId, CancellationToken cancellationToken)
         => [.. (await memberships.GetForPersonAsync(personId, null, cancellationToken).ConfigureAwait(false)).Select(static m => m.CompanyId).Distinct()];
 
+    // The items of a list or a search carry what a single person carries: the linked company (one query for the page) and the companies of today (one lookup per person).
+    private static async Task<List<PersonResponse>> ShowAllAsync(IReadOnlyList<Person> people, PersonService service, IMembershipLookup memberships, CancellationToken cancellationToken)
+    {
+        var linked = await service.FindLinkedCompaniesAsync([.. people.Select(static p => p.Id)], cancellationToken).ConfigureAwait(false);
+        var shown = new List<PersonResponse>(people.Count);
+        foreach (var person in people)
+        {
+            shown.Add(Show(person, linked.TryGetValue(person.Id, out var company) ? company : null, await CompaniesOfAsync(memberships, person.Id, cancellationToken).ConfigureAwait(false)));
+        }
+
+        return shown;
+    }
+
     private static async Task<IResult> CreateAsync(HttpContext context, PersonService service)
     {
         var request = await context.Request.ReadFromJsonAsync<CreatePerson>(context.RequestAborted).ConfigureAwait(false)
@@ -185,13 +198,7 @@ internal static class PeopleEndpoints
         if (request.Search is { } text)
         {
             var found = await service.SearchPeopleAsync(text, request.Limit, includeDeactivated, context.RequestAborted).ConfigureAwait(false);
-            var shown = new List<PersonResponse>();
-            foreach (var person in found)
-            {
-                shown.Add(Show(person, null, await CompaniesOfAsync(memberships, person.Id, context.RequestAborted).ConfigureAwait(false)));
-            }
-
-            return Results.Json(new PersonListResponse(shown, null));
+            return Results.Json(new PersonListResponse(await ShowAllAsync(found, service, memberships, context.RequestAborted).ConfigureAwait(false), null));
         }
 
         PersonPosition? after = null;
@@ -216,7 +223,7 @@ internal static class PeopleEndpoints
             next = codec.Encode(CursorPurpose, request, [last.CreatedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture), last.Id.ToString()]);
         }
 
-        return Results.Json(new PersonListResponse([.. page.Items.Select(static p => Show(p))], next, total));
+        return Results.Json(new PersonListResponse(await ShowAllAsync(page.Items, service, memberships, context.RequestAborted).ConfigureAwait(false), next, total));
     }
 
     private static Guid ParseId(string text) => Guid.TryParse(text, out var id) ? id : throw EolentException.NotFound();
