@@ -19,7 +19,7 @@ namespace Eolent.Parties.Api;
 
 /// <summary>
 /// A person as the API shows it. The legacy identifier is never shown (PRD G1). <c>linkedCompanyId</c> is the company of kind <c>naturalPerson</c> that is the same human (C4). <c>companyIds</c> are the companies
-/// the person is a member of today (P2). Both are filled on a single person and in a list or search.
+/// the person is a member of today (P2). Both are filled on a single person, after a change, and in a list or search; a newly created person has none yet.
 /// </summary>
 public sealed record PersonResponse(
     Guid Id,
@@ -73,27 +73,27 @@ internal static class PeopleEndpoints
             .EolentOperation(PartiesEndpoints.Module, "partiesPeopleGet", Tenancy.TenantScoped, "Person", "One person of the current tenant.")
             .EmitsETag()
             .Produces<PersonResponse>(StatusCodes.Status200OK);
-        endpoints.MapPatch("/api/v1/people/{personId}", (Func<string, HttpContext, PersonService, Task<IResult>>)UpdateAsync)
+        endpoints.MapPatch("/api/v1/people/{personId}", (Func<string, HttpContext, PersonService, IMembershipLookup, Task<IResult>>)UpdateAsync)
             .RequirePermission("Parties.People.Update")
             .EolentOperation(PartiesEndpoints.Module, "partiesPeopleUpdate", Tenancy.TenantScoped, "Person", "Change a person (JSON Merge Patch); confirmDistinct true confirms a namesake as a different human.")
             .Accepts<PersonPatchBody>("application/merge-patch+json", "application/json")
             .RequiresIfMatch()
             .EmitsETag()
             .Produces<PersonResponse>(StatusCodes.Status200OK);
-        endpoints.MapPost("/api/v1/people/{personId}/deactivate", (Func<string, HttpContext, PersonService, Task<IResult>>)DeactivateAsync)
+        endpoints.MapPost("/api/v1/people/{personId}/deactivate", (Func<string, HttpContext, PersonService, IMembershipLookup, Task<IResult>>)DeactivateAsync)
             .RequirePermission("Parties.People.Deactivate")
             .EolentOperation(PartiesEndpoints.Module, "partiesPeopleDeactivate", Tenancy.TenantScoped, "Person", "Deactivate a person: they stay readable and resolvable by id, and their memberships are not ended.")
             .RequiresIfMatch()
             .EmitsETag()
             .Produces<PersonResponse>(StatusCodes.Status200OK);
-        endpoints.MapPost("/api/v1/people/{personId}/erase", (Func<string, HttpContext, PersonService, ErasureService, Task<IResult>>)EraseAsync)
+        endpoints.MapPost("/api/v1/people/{personId}/erase", (Func<string, HttpContext, PersonService, ErasureService, IMembershipLookup, Task<IResult>>)EraseAsync)
             .RequirePermission("Parties.Erase")
             .EolentOperation(PartiesEndpoints.Module, "partiesPeopleErase", Tenancy.TenantScoped, "Person", "Erase a person for a data-protection request: their personal facts become placeholders and their legacy identifier is removed, the id and the memberships stay. The company of kind naturalPerson that is the same human is erased too. Cannot be undone.")
             .Idempotent()
             .RequiresIfMatch()
             .EmitsETag()
             .Produces<PersonResponse>(StatusCodes.Status200OK);
-        endpoints.MapPost("/api/v1/people/{personId}/reactivate", (Func<string, HttpContext, PersonService, Task<IResult>>)ReactivateAsync)
+        endpoints.MapPost("/api/v1/people/{personId}/reactivate", (Func<string, HttpContext, PersonService, IMembershipLookup, Task<IResult>>)ReactivateAsync)
             .RequirePermission("Parties.People.Deactivate")
             .EolentOperation(PartiesEndpoints.Module, "partiesPeopleReactivate", Tenancy.TenantScoped, "Person", "Reactivate a deactivated person.")
             .RequiresIfMatch()
@@ -108,6 +108,10 @@ internal static class PeopleEndpoints
 
     private static async Task<IReadOnlyList<Guid>> CompaniesOfAsync(IMembershipLookup memberships, Guid personId, CancellationToken cancellationToken)
         => [.. (await memberships.GetForPersonAsync(personId, null, cancellationToken).ConfigureAwait(false)).Select(static m => m.CompanyId).Distinct()];
+
+    // One person with everything a single person carries: the linked company and the companies of today (also after a change, so the answer replaces what a client holds).
+    private static async Task<PersonResponse> ShowOneAsync(Person person, PersonService service, IMembershipLookup memberships, CancellationToken cancellationToken)
+        => Show(person, await service.FindLinkedCompanyAsync(person.Id, cancellationToken).ConfigureAwait(false), await CompaniesOfAsync(memberships, person.Id, cancellationToken).ConfigureAwait(false));
 
     // The items of a list or a search carry what a single person carries: the linked company (one query for the page) and the companies of today (one lookup per person).
     private static async Task<List<PersonResponse>> ShowAllAsync(IReadOnlyList<Person> people, PersonService service, IMembershipLookup memberships, CancellationToken cancellationToken)
@@ -135,10 +139,10 @@ internal static class PeopleEndpoints
     {
         var person = await service.GetRequiredAsync(ParseId(personId), context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(person);
-        return Results.Ok(Show(person, await service.FindLinkedCompanyAsync(person.Id, context.RequestAborted).ConfigureAwait(false), await CompaniesOfAsync(memberships, person.Id, context.RequestAborted).ConfigureAwait(false)));
+        return Results.Ok(await ShowOneAsync(person, service, memberships, context.RequestAborted).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> UpdateAsync(string personId, HttpContext context, PersonService service)
+    private static async Task<IResult> UpdateAsync(string personId, HttpContext context, PersonService service, IMembershipLookup memberships)
     {
         var body = await RequestBodies.ReadAsync(context).ConfigureAwait(false);
         var person = await service.InSerializableAsync(async token =>
@@ -149,34 +153,34 @@ internal static class PeopleEndpoints
             return loaded;
         }, context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(person);
-        return Results.Ok(Show(person, await service.FindLinkedCompanyAsync(person.Id, context.RequestAborted).ConfigureAwait(false)));
+        return Results.Ok(await ShowOneAsync(person, service, memberships, context.RequestAborted).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> DeactivateAsync(string personId, HttpContext context, PersonService service)
+    private static async Task<IResult> DeactivateAsync(string personId, HttpContext context, PersonService service, IMembershipLookup memberships)
     {
         var person = await service.GetRequiredAsync(ParseId(personId), context.RequestAborted).ConfigureAwait(false);
         context.Request.CheckIfMatch(person);
         await service.DeactivateAsync(person, context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(person);
-        return Results.Ok(Show(person, await service.FindLinkedCompanyAsync(person.Id, context.RequestAborted).ConfigureAwait(false)));
+        return Results.Ok(await ShowOneAsync(person, service, memberships, context.RequestAborted).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> EraseAsync(string personId, HttpContext context, PersonService service, ErasureService erasure)
+    private static async Task<IResult> EraseAsync(string personId, HttpContext context, PersonService service, ErasureService erasure, IMembershipLookup memberships)
     {
         var person = await service.GetRequiredAsync(ParseId(personId), context.RequestAborted).ConfigureAwait(false);
         context.Request.CheckIfMatch(person);
         await erasure.ErasePersonAsync(person, context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(person);
-        return Results.Ok(Show(person));
+        return Results.Ok(await ShowOneAsync(person, service, memberships, context.RequestAborted).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> ReactivateAsync(string personId, HttpContext context, PersonService service)
+    private static async Task<IResult> ReactivateAsync(string personId, HttpContext context, PersonService service, IMembershipLookup memberships)
     {
         var person = await service.GetRequiredAsync(ParseId(personId), context.RequestAborted).ConfigureAwait(false);
         context.Request.CheckIfMatch(person);
         await service.ReactivateAsync(person, context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(person);
-        return Results.Ok(Show(person, await service.FindLinkedCompanyAsync(person.Id, context.RequestAborted).ConfigureAwait(false)));
+        return Results.Ok(await ShowOneAsync(person, service, memberships, context.RequestAborted).ConfigureAwait(false));
     }
 
     private static async Task<IResult> ListAsync(HttpContext context, PersonService service, IMembershipLookup memberships, ListCursorCodec codec)

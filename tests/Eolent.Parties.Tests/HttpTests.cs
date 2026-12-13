@@ -251,6 +251,42 @@ public sealed class HttpTests : IDisposable
         Assert.Equal(System.Text.Json.JsonValueKind.Null, listed.GetProperty("linkedCompanyId").ValueKind);
     }
 
+    [Fact]
+    [Trait("requirement", "P2")]
+    [Trait("requirement", "C4")]
+    public async Task The_answers_of_a_change_to_a_person_show_the_same_links_as_the_person_itself()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var (companyId, _) = await CreateCompanyAsync(client, "Eta");
+        var created = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/people", new { firstName = "Hana", lastName = "Modra" }, idempotencyKey: "pw1")));
+        var personId = (await PartiesHost.ReadAsync(created)).GetProperty("id").GetString();
+        var human = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", new { name = "Hana Modra", kind = "naturalPerson" }, idempotencyKey: "pw2")));
+        var humanId = (await PartiesHost.ReadAsync(human)).GetProperty("id").GetString();
+        await OkAsync(await client.SendAsync(Request(HttpMethod.Patch, $"/api/v1/companies/{humanId}", new { personId }, human.Headers.ETag!.Tag)), HttpStatusCode.OK);
+        var names = await PartiesHost.ReadAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/relationship-names/starting-set")));
+        var director = names.GetProperty("items").EnumerateArray().Single(n => n.GetProperty("code").GetString() == "director").GetProperty("id").GetString();
+        await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/memberships", new { companyId, personId, relationshipNameId = director, validFrom = "2020-01-01" }, idempotencyKey: "pw3")));
+
+        async Task<string> TagAsync() => (await client.GetAsync($"/api/v1/people/{personId}")).Headers.ETag!.Tag;
+
+        void AssertLinks(System.Text.Json.JsonElement person, string? linked)
+        {
+            Assert.Equal(companyId, Assert.Single(person.GetProperty("companyIds").EnumerateArray()).GetString());
+            Assert.Equal(linked, person.GetProperty("linkedCompanyId").GetString());
+        }
+
+        var changed = await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Patch, $"/api/v1/people/{personId}", new { note = "x" }, await TagAsync())), HttpStatusCode.OK));
+        AssertLinks(changed, humanId);
+        var deactivated = await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Post, $"/api/v1/people/{personId}/deactivate", ifMatch: await TagAsync())), HttpStatusCode.OK));
+        AssertLinks(deactivated, humanId);
+        var reactivated = await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Post, $"/api/v1/people/{personId}/reactivate", ifMatch: await TagAsync())), HttpStatusCode.OK));
+        AssertLinks(reactivated, humanId);
+
+        // Erasing erases the linked company too and nulls the link; the membership stays (D3).
+        var erased = await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Post, $"/api/v1/people/{personId}/erase", ifMatch: await TagAsync(), idempotencyKey: "pw4")), HttpStatusCode.OK));
+        AssertLinks(erased, null);
+    }
+
     private const System.Text.Json.JsonValueKind JsonValueKindNull = System.Text.Json.JsonValueKind.Null;
 
     [Fact]
