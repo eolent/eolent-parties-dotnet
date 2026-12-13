@@ -87,6 +87,9 @@ public sealed class PersonDraft
 /// <summary>The rules of a person (P1).</summary>
 public sealed class PersonDraftValidator : AbstractValidator<PersonDraft>
 {
+    /// <summary>The most characters the key of a name has (the column of <c>NameKey</c>): the longest first name and the longest last name, 100 characters each, with the space between them are 201.</summary>
+    public const int NameKeyLength = 255;
+
     /// <summary>Creates the validator.</summary>
     public PersonDraftValidator()
     {
@@ -97,6 +100,6 @@ public sealed class PersonDraftValidator : AbstractValidator<PersonDraft>
         RuleFor(static p => p.Phone).MaximumLength(50);
         RuleFor(static p => p.Language).MaximumLength(10);
         RuleFor(static p => p.Note).MaximumLength(2000);
-        RuleFor(static p => PartyText.NameKey(p.FirstName, p.LastName)).MaximumLength(200).WithName("name");
+        RuleFor(static p => PartyText.NameKey(p.FirstName, p.LastName)).MaximumLength(NameKeyLength).WithName("name");
     }
 }

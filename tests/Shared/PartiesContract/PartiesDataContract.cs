@@ -161,6 +161,26 @@ public abstract class PartiesDataContract
     }
 
     [Fact]
+    [Trait("requirement", "P1")]
+    public async Task A_person_with_the_longest_first_and_last_name_is_stored_with_the_whole_name_key()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        var person = NewPerson(new string('a', 100), new string('b', 100));
+        Assert.Equal(201, person.NameKey.Length);
+        await using (var db = Context(database))
+        {
+            db.Add(person);
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = Context(database))
+        {
+            Assert.Equal(person.NameKey, (await new EfPersonStore(db).FindNamesakesAsync(person.NameKey, null, CancellationToken.None)).Single().NameKey);
+        }
+    }
+
+    [Fact]
     [Trait("requirement", "P3")]
     public async Task A_person_e_mail_is_unique_per_tenant_and_a_missing_e_mail_never_collides()
     {

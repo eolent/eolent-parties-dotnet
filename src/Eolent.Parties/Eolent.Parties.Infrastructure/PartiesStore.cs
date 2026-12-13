@@ -66,7 +66,7 @@ public sealed class PartiesModel : IModuleModel
             person.Property(static p => p.Phone).HasMaxLength(50);
             person.Property(static p => p.Language).HasMaxLength(10);
             person.Property(static p => p.Note).HasMaxLength(2000);
-            person.Property(static p => p.NameKey).HasMaxLength(200).IsRequired();
+            person.Property(static p => p.NameKey).HasMaxLength(PersonDraftValidator.NameKeyLength).IsRequired();
             person.Property(static p => p.Status).HasMaxLength(20).IsRequired();
             person.Property(static p => p.LegacyId).HasMaxLength(100);
             person.Ignore(static p => p.IsErased);

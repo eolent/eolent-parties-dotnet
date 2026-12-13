@@ -4,6 +4,12 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+**Schema change:** `Person.NameKey` is now `nvarchar(255)` / `varchar(255)` (was 200). Add a migration to the application (`eolent migrations add WidenPersonNameKey`); widening a column keeps every row and the `(tenant, nameKey)` index is rebuilt by the database, so it is safe on existing data.
+
+### Fixed
+
+- **A person with a long name could be refused or fail on the database.** The key used to find namesakes is both names joined by a space (up to 201 characters when each is 100), but its column and rule held 200. Now the key may have 255 characters (`PersonDraftValidator.NameKeyLength`), so any two valid names fit. The names themselves are still limited to 100 characters each. The OpenAPI description did not change.
+
 ## 0.2.0-alpha.8
 
 **Upgrade from `0.2.0-alpha.7`:** this version needs the kernel `0.2.0-alpha.8` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.8` in `Directory.Packages.props`, then restore. The module has no schema change.
