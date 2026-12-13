@@ -312,6 +312,24 @@ public sealed class CompanyServiceTests
     }
 
     [Fact]
+    [Trait("requirement", "D3")]
+    public async Task An_erased_company_and_its_addresses_cannot_be_changed()
+    {
+        var (service, _, unit, _) = Create();
+        var company = await service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity), CancellationToken.None);
+        var address = await service.AddAddressAsync(company, Address(), CancellationToken.None);
+        company.ErasedAt = DateTimeOffset.UtcNow;
+        var commits = unit.Commits;
+        Assert.Equal("Parties.Company.Erased", (await RefusedAsync(() => service.UpdateAsync(company, Patch("""{ "name": "Other" }"""), CancellationToken.None))).Items[0].Code);
+        await RefusedAsync(() => service.AddAddressAsync(company, Address(city: "Praha"), CancellationToken.None));
+        await RefusedAsync(() => service.UpdateAddressAsync(company, address.Id, Patch("""{ "city": "Praha" }"""), CancellationToken.None));
+        await RefusedAsync(() => service.RemoveAddressAsync(company, address.Id, CancellationToken.None));
+        Assert.Equal("Acme", company.Name);
+        Assert.Single(company.Addresses);
+        Assert.Equal(commits, unit.Commits);
+    }
+
+    [Fact]
     [Trait("requirement", "K1")]
     [Trait("requirement", "K2")]
     [Trait("requirement", "K4")]

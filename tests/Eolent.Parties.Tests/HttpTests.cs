@@ -221,6 +221,36 @@ public sealed class HttpTests : IDisposable
         Assert.Equal(1, (await PartiesHost.ReadAsync(await client.GetAsync("/api/v1/companies?filter[status]=active,deactivated"))).GetProperty("items").GetArrayLength());
     }
 
+    [Fact]
+    [Trait("requirement", "P2")]
+    [Trait("requirement", "C4")]
+    public async Task A_person_in_the_list_shows_the_companies_they_are_in_today_and_the_company_that_is_the_same_human()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var (companyId, _) = await CreateCompanyAsync(client, "Zeta");
+        var person = await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/people", new { firstName = "Marie", lastName = "Zeleny" }, idempotencyKey: "pl1"))));
+        var personId = person.GetProperty("id").GetString();
+        var alone = await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/people", new { firstName = "Karel", lastName = "Novy" }, idempotencyKey: "pl2"))));
+        var human = await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", new { name = "Marie Zeleny", kind = "naturalPerson" }, idempotencyKey: "pl3"));
+        var humanId = (await PartiesHost.ReadAsync(await OkAsync(human))).GetProperty("id").GetString();
+        await OkAsync(await client.SendAsync(Request(HttpMethod.Patch, $"/api/v1/companies/{humanId}", new { personId }, human.Headers.ETag!.Tag)), HttpStatusCode.OK);
+        var names = await PartiesHost.ReadAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/relationship-names/starting-set")));
+        var director = names.GetProperty("items").EnumerateArray().Single(n => n.GetProperty("code").GetString() == "director").GetProperty("id").GetString();
+        await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/memberships", new { companyId, personId, relationshipNameId = director, validFrom = "2020-01-01" }, idempotencyKey: "pm1")));
+
+        foreach (var url in new[] { "/api/v1/people", "/api/v1/people?q=zeleny" })
+        {
+            var items = (await PartiesHost.ReadAsync(await client.GetAsync(url))).GetProperty("items").EnumerateArray().ToList();
+            var item = items.Single(i => i.GetProperty("id").GetString() == personId);
+            Assert.Equal(companyId, Assert.Single(item.GetProperty("companyIds").EnumerateArray()).GetString());
+            Assert.Equal(humanId, item.GetProperty("linkedCompanyId").GetString());
+        }
+
+        var listed = (await PartiesHost.ReadAsync(await client.GetAsync("/api/v1/people"))).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == alone.GetProperty("id").GetString());
+        Assert.Equal(0, listed.GetProperty("companyIds").GetArrayLength());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, listed.GetProperty("linkedCompanyId").ValueKind);
+    }
+
     private const System.Text.Json.JsonValueKind JsonValueKindNull = System.Text.Json.JsonValueKind.Null;
 
     [Fact]

@@ -49,6 +49,9 @@ public sealed class PersonServiceTests
 
         public Task<Guid?> FindLinkedCompanyAsync(Guid personId, CancellationToken cancellationToken) => Task.FromResult(Linked?.Invoke(personId));
 
+        public Task<IReadOnlyDictionary<Guid, Guid>> FindLinkedCompaniesAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyDictionary<Guid, Guid>>(personIds.Select(id => (Person: id, Company: Linked?.Invoke(id))).Where(static p => p.Company is not null).ToDictionary(static p => p.Person, static p => p.Company!.Value));
+
         public void Add(Person person) => Rows.Add(person);
 
         public void AddPair(PersonDistinctPair pair) => Pairs.Add(pair);
@@ -205,6 +208,20 @@ public sealed class PersonServiceTests
         Assert.Equal(["Jan", "Jan"], store.Rows.Where(r => r.Id != first.Id).Select(static r => r.FirstName));
         Assert.Equal(2, store.Pairs.Count);
         Assert.NotEqual(second.Id, third.Id);
+    }
+
+    [Fact]
+    [Trait("requirement", "D3")]
+    public async Task An_erased_person_cannot_be_changed()
+    {
+        var (service, _, outbox) = Create();
+        var person = await service.CreateAsync(new CreatePerson("Jan", "Nowak"), CancellationToken.None);
+        person.ErasedAt = DateTimeOffset.UtcNow;
+        var events = outbox.Types.Count;
+        var refused = await RefusedAsync(() => service.UpdateAsync(person, Patch("""{ "firstName": "Honza" }"""), CancellationToken.None));
+        Assert.Equal("Parties.Person.Erased", Assert.Single(refused.Items).Code);
+        Assert.Equal("Jan", person.FirstName);
+        Assert.Equal(events, outbox.Types.Count);
     }
 
     [Fact]

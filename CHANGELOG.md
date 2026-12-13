@@ -10,6 +10,11 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 - **A person with a long name could be refused or fail on the database.** The key used to find namesakes is both names joined by a space (up to 201 characters when each is 100), but its column and rule held 200. Now the key may have 255 characters (`PersonDraftValidator.NameKeyLength`), so any two valid names fit. The names themselves are still limited to 100 characters each. The OpenAPI description did not change.
 
+### Changed
+
+- **A change to an erased person or company is refused** with `Parties.Person.Erased` / `Parties.Company.Erased` (validation error on `status`), the same code reactivating them already answered. This covers `PATCH` of a person or a company and adding, changing or removing an address of an erased company. Before, such a request wrote new personal data onto the placeholder; erasure cannot be undone (PRD D3), and the Kotlin implementation already refused it.
+- **The people list shows `companyIds` and `linkedCompanyId`** on every item, as a single person and a search already did (PRD P2, C4). The plain list used to answer an empty `companyIds` and a null `linkedCompanyId`; a search answered `companyIds` but no `linkedCompanyId`. The description (`openapi/parties.v1.json`) did not change. A page needs one query for the linked companies and one lookup of the memberships per person.
+
 ## 0.2.0-alpha.8
 
 **Upgrade from `0.2.0-alpha.7`:** this version needs the kernel `0.2.0-alpha.8` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.8` in `Directory.Packages.props`, then restore. The module has no schema change.

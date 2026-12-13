@@ -225,6 +225,16 @@ public abstract class PartiesDataContract
 
         await using (var db = Context(database))
         {
+            var other = NewPerson("Eva", "Svobodova");
+            db.Add(other);
+            await db.SaveChangesAsync();
+            var linked = await new EfPersonStore(db).FindLinkedCompaniesAsync([person.Id, other.Id], CancellationToken.None);
+            Assert.Equal([person.Id], linked.Keys);
+            Assert.Empty(await new EfPersonStore(db).FindLinkedCompaniesAsync([], CancellationToken.None));
+        }
+
+        await using (var db = Context(database))
+        {
             var two = NewCompany("Jan two");
             two.Kind = CompanyKinds.NaturalPerson;
             two.PersonId = person.Id;
