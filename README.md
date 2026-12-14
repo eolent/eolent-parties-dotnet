@@ -19,11 +19,13 @@ In an application made with `dotnet new eolent-saas` (or `eolent new`), at the s
 Then, in the host:
 
 ```csharp
+using Eolent.Parties.Api;
+
 modules.AddModule(new PartiesModule());    // next to the other modules, inside AddEolent
 app.MapEolentParties();                     // next to the other Map calls
 ```
 
-and give the application's context the module's model (`new PartiesModel()` in the list of `IModuleModel`s), then add a migration (`eolent migrations add AddParties`): the module ships no migrations, the application owns them. Set the installation secret of the legacy-key hashes, `Parties:TombstoneSecret` (for example `Parties__TombstoneSecret` in the environment): it has no default, and without it erasing a record that has a legacy id fails. The settings of the module, its permissions and operations are in its manifest, [`module.json`](src/Eolent.Parties/Eolent.Parties.Api/module.json).
+The module registers its own model, and the application's context takes it from the container (`IEnumerable<IModuleModel>`, as the `HostContext` of `dotnet new eolent-app` does), so there is nothing to pass by hand. Add a migration (`eolent migrations add AddParties`): the module ships no migrations, the application owns them. Set the installation secret of the legacy-key hashes, `Parties:TombstoneSecret` (for example `Parties__TombstoneSecret` in the environment): it has no default, and without it erasing a record that has a legacy id fails. The settings of the module, its permissions and operations are in its manifest, [`module.json`](src/Eolent.Parties/Eolent.Parties.Api/module.json).
 
 | Version of `Eolent.Parties` | Kernel (`Eolent.Kernel*`) |
 |---|---|
