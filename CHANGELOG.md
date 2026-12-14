@@ -4,6 +4,10 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+## 0.2.0-alpha.9
+
+**Upgrade from `0.2.0-alpha.8`:** this version needs the kernel `0.2.0-alpha.9` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.9` in `Directory.Packages.props`, then restore. **The module has a schema change:** add a migration to the application (`eolent migrations add WidenPersonNameKey`), see below.
+
 **Schema change:** `Person.NameKey` is now `nvarchar(255)` / `varchar(255)` (was 200). Add a migration to the application (`eolent migrations add WidenPersonNameKey`); widening a column keeps every row and the `(tenant, nameKey)` index is rebuilt by the database, so it is safe on existing data.
 
 ### Fixed
@@ -14,6 +18,7 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ### Changed
 
+- **Built on the kernel `0.2.0-alpha.9`** (`EolentKernelVersion`), one version for all of Eolent (hub ADR 0024).
 - **A change to an erased person or company is refused** with `Parties.Person.Erased` / `Parties.Company.Erased` (validation error on `status`), the same code reactivating them already answered. This covers `PATCH` of a person or a company and adding, changing or removing an address of an erased company. Before, such a request wrote new personal data onto the placeholder; erasure cannot be undone (PRD D3), and the Kotlin implementation already refused it.
 - **The people list shows `companyIds` and `linkedCompanyId`** on every item, as a single person and a search already did (PRD P2, C4). The plain list used to answer an empty `companyIds` and a null `linkedCompanyId`; a search answered `companyIds` but no `linkedCompanyId`. The description (`openapi/parties.v1.json`) did not change. A page needs one query for the linked companies and one lookup of the memberships per person.
 
