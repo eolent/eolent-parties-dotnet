@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Eolent.Parties.Api;
 
 /// <summary>
-/// The Parties module: companies, people and who works where. Add it with <c>builder.AddModule(new PartiesModule())</c>; the application's context must be given the module's model (<c>IModuleModel</c>), which this registers.
+/// The Parties module: companies, people and who works where. Add it with <c>builder.AddModule(new PartiesModule())</c>; it registers its own model (<c>IModuleModel</c>), which the application's context takes from the container.
 /// Map the operations with <c>endpoints.MapEolentParties()</c> and call <c>AddEolentListQueries()</c> for their cursors.
 /// </summary>
 public sealed class PartiesModule : EolentModule
