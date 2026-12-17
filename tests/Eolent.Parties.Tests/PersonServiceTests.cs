@@ -57,7 +57,7 @@ public sealed class PersonServiceTests
         public void AddPair(PersonDistinctPair pair) => Pairs.Add(pair);
     }
 
-    private sealed class Confirmer(Guid? user) : IDistinctConfirmer
+    internal sealed class Confirmer(Guid? user) : IDistinctConfirmer
     {
         public Task<Guid?> ConfirmerAsync(CancellationToken cancellationToken) => Task.FromResult(user);
     }

@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Eolent.Kernel.Errors;
 using Eolent.Parties.Contracts;
+using Eolent.Parties.Domain;
 
 namespace Eolent.Parties.Application;
 
@@ -53,12 +54,26 @@ public sealed class PartyWriter : IPartyWriter
     {
         RefuseNil(id);
         ArgumentNullException.ThrowIfNull(membership);
+
+        // A repeat is a pure read (K6): it never looks at the arguments or seeds anything, and reports the code that is stored.
+        if (await _memberships.FindAsync(id, cancellationToken).ConfigureAwait(false) is { } existing)
+        {
+            return await InfoAsync(existing, cancellationToken).ConfigureAwait(false);
+        }
+
+        // The starting set of names is seeded before the code is looked up (a new tenant has none); the seeding is itself repeatable.
         await _names.EnsureStartingSetAsync(cancellationToken).ConfigureAwait(false);
         var nameId = await _nameStore.FindByCodeAsync(membership.RelationshipCode ?? string.Empty, cancellationToken).ConfigureAwait(false)
             ?? throw new EolentValidationException([new ValidationItem("Parties.Membership.RelationshipNameNotFound", "relationshipCode")]);
         var request = new CreateMembership(membership.CompanyId, membership.PersonId, nameId, membership.ValidFrom, membership.Position, membership.ValidTo, membership.ReportsToMembershipId);
         var created = await _memberships.CreateWithIdAsync(id, request, cancellationToken).ConfigureAwait(false);
-        return new MembershipInfo(created.Id, created.CompanyId, created.PersonId, membership.RelationshipCode ?? string.Empty, created.Position, created.ValidFrom, created.ValidTo, created.ReportsToMembershipId);
+        return await InfoAsync(created, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<MembershipInfo> InfoAsync(Membership membership, CancellationToken cancellationToken)
+    {
+        var name = await _nameStore.GetAsync(membership.RelationshipNameId, cancellationToken).ConfigureAwait(false);
+        return new MembershipInfo(membership.Id, membership.CompanyId, membership.PersonId, name?.Code ?? string.Empty, membership.Position, membership.ValidFrom, membership.ValidTo, membership.ReportsToMembershipId);
     }
 
     private static void RefuseNil(Guid id)

@@ -137,6 +137,9 @@ public sealed class MembershipService : IMembershipLookup
         return membership;
     }
 
+    /// <summary>One membership of the current tenant, or null when there is none.</summary>
+    public Task<Membership?> FindAsync(Guid id, CancellationToken cancellationToken) => _store.GetAsync(id, cancellationToken);
+
     /// <summary>One membership of the current tenant; <see cref="EolentException.NotFound"/> when there is none.</summary>
     public async Task<Membership> GetRequiredAsync(Guid id, CancellationToken cancellationToken)
         => await _store.GetAsync(id, cancellationToken).ConfigureAwait(false) ?? throw EolentException.NotFound();
