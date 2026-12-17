@@ -73,13 +73,22 @@ public sealed class MembershipService : IMembershipLookup
     public Task<Membership> CreateAsync(CreateMembership request, CancellationToken cancellationToken)
         => InSerializableAsync(token => CreateCoreAsync(request, token), cancellationToken);
 
+    /// <summary>Links a person to a company with an id the caller chooses (PRD K6): when the tenant has a membership with that id it is returned unchanged and nothing is written or announced.</summary>
+    public Task<Membership> CreateWithIdAsync(Guid id, CreateMembership request, CancellationToken cancellationToken)
+        => InSerializableAsync(token => CreateCoreAsync(request, token, id), cancellationToken);
+
     /// <summary>Runs <paramref name="work"/> (its reads, checks and commit) in a serialisable transaction: the rules over rows hold when requests race (PRD X3), and a unique index that still refuses is answered like its check (PRD X4).</summary>
     public Task<T> InSerializableAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
         => PartiesTransactions.RunAsync(_unit, work, cancellationToken);
 
-    private async Task<Membership> CreateCoreAsync(CreateMembership request, CancellationToken cancellationToken)
+    private async Task<Membership> CreateCoreAsync(CreateMembership request, CancellationToken cancellationToken, Guid? fixedId = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (fixedId is { } known && await _store.GetAsync(known, cancellationToken).ConfigureAwait(false) is { } existing)
+        {
+            return existing;
+        }
+
         new CreateMembershipValidator().Validate(request).ThrowIfInvalid();
         await _nameService.EnsureStartingSetAsync(cancellationToken).ConfigureAwait(false);
         var (companyId, personId, nameId, from, to) = (request.CompanyId!.Value, request.PersonId!.Value, request.RelationshipNameId!.Value, request.ValidFrom!.Value, request.ValidTo);
@@ -106,7 +115,7 @@ public sealed class MembershipService : IMembershipLookup
         var now = _time.GetUtcNow();
         var membership = new Membership
         {
-            Id = _ids.NewId(),
+            Id = fixedId ?? _ids.NewId(),
             CompanyId = companyId,
             PersonId = personId,
             RelationshipNameId = nameId,

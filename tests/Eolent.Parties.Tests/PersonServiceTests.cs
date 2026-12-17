@@ -285,4 +285,32 @@ public sealed class PersonServiceTests
         Assert.Single(await service.SearchAsync("svoboda", 10, true, CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.SearchAsync("x", 201, false, CancellationToken.None));
     }
+
+    [Fact]
+    [Trait("requirement", "K6")]
+    public async Task A_person_created_with_a_chosen_id_is_returned_unchanged_on_a_repeat_and_announced_once()
+    {
+        var (service, store, outbox) = Create();
+        var id = Guid.CreateVersion7();
+        var first = await service.CreateWithIdAsync(id, new CreatePerson("Jan", "Nowák", Email: "jan@example.com"), CancellationToken.None);
+        Assert.Equal(id, first.Id);
+
+        var again = await service.CreateWithIdAsync(id, new CreatePerson("Other", "Name", Email: "other@example.com"), CancellationToken.None);
+        Assert.Same(first, again);
+        Assert.Equal("Jan", again.FirstName);
+        Assert.Single(store.Rows);
+        Assert.Equal(["parties.person.created"], outbox.Types);
+    }
+
+    [Fact]
+    [Trait("requirement", "K5")]
+    public async Task A_person_created_with_a_chosen_id_keeps_the_rules_of_the_http_operation()
+    {
+        var (service, store, _) = Create();
+        await service.CreateAsync(new CreatePerson("Jan", "Nowák", Email: "jan@example.com"), CancellationToken.None);
+
+        var refused = await RefusedAsync(() => service.CreateWithIdAsync(Guid.CreateVersion7(), new CreatePerson("Eva", "Svobodová", Email: "JAN@example.com"), CancellationToken.None));
+        Assert.Equal("Parties.Person.EmailExists", Assert.Single(refused.Items).Code);
+        Assert.Single(store.Rows);
+    }
 }

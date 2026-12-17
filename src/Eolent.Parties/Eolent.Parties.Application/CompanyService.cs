@@ -64,17 +64,26 @@ public sealed class CompanyService : ICompanyLookup
     public Task<Company> CreateAsync(CreateCompany request, CancellationToken cancellationToken)
         => InSerializableAsync(token => CreateCoreAsync(request, token), cancellationToken);
 
+    /// <summary>Creates a company with an id the caller chooses (PRD K6): when the tenant has a company with that id it is returned unchanged and nothing is written or announced.</summary>
+    public Task<Company> CreateWithIdAsync(Guid id, CreateCompany request, CancellationToken cancellationToken)
+        => InSerializableAsync(token => CreateCoreAsync(request, token, id), cancellationToken);
+
     /// <summary>Runs <paramref name="work"/> (its reads, checks and commit) in a serialisable transaction: the rules over rows hold when requests race (PRD X3), and a unique index that still refuses is answered like its check (PRD X4).</summary>
     public Task<T> InSerializableAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
         => PartiesTransactions.RunAsync(_unit, work, cancellationToken);
 
-    private async Task<Company> CreateCoreAsync(CreateCompany request, CancellationToken cancellationToken)
+    private async Task<Company> CreateCoreAsync(CreateCompany request, CancellationToken cancellationToken, Guid? fixedId = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (fixedId is { } known && await _store.GetAsync(known, cancellationToken).ConfigureAwait(false) is { } existing)
+        {
+            return existing;
+        }
+
         var draft = CompanyDraft.From(request);
         new CompanyDraftValidator().Validate(draft).ThrowIfInvalid();
         var now = _time.GetUtcNow();
-        var company = new Company { Id = _ids.NewId(), CreatedAt = now, UpdatedAt = now };
+        var company = new Company { Id = fixedId ?? _ids.NewId(), CreatedAt = now, UpdatedAt = now };
         draft.ApplyTo(company);
         await RefuseDuplicatesAsync(company, cancellationToken).ConfigureAwait(false);
         _store.Add(company);

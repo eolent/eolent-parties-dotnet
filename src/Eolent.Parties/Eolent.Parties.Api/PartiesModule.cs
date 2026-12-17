@@ -41,6 +41,8 @@ public sealed class PartiesModule : EolentModule
         services.TryAddScoped<ICompanyLookup>(static provider => provider.GetRequiredService<CompanyService>());
         services.TryAddScoped<IPersonLookup>(static provider => provider.GetRequiredService<PersonService>());
         services.TryAddScoped<IMembershipLookup>(static provider => provider.GetRequiredService<MembershipService>());
+        services.TryAddScoped<PartyWriter>();
+        services.TryAddScoped<IPartyWriter>(static provider => provider.GetRequiredService<PartyWriter>());
         services.TryAddScoped<IPartiesMigration>(static provider => provider.GetRequiredService<MigrationService>());
     }
 }

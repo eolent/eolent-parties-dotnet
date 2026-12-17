@@ -443,4 +443,23 @@ public sealed class MembershipServiceTests
         await RefusedAsync(() => f.Service.UpdateAsync(worker, Patch("""{ "validFrom": "tomorrow" }"""), CancellationToken.None));
         await RefusedAsync(() => f.Service.UpdateAsync(worker, Patch("""{ "validFrom": null }"""), CancellationToken.None));
     }
+
+    [Fact]
+    [Trait("requirement", "K6")]
+    public async Task A_membership_created_with_a_chosen_id_is_returned_unchanged_on_a_repeat_and_announced_once()
+    {
+        var f = new Fixture();
+        var person = f.AddPerson("Jan", "Nowák");
+        var request = new CreateMembership(f.Company.Id, person.Id, await f.NameIdAsync("contact"), new DateOnly(2026, 1, 1), "Head");
+        var id = Guid.CreateVersion7();
+        var first = await f.Service.CreateWithIdAsync(id, request, CancellationToken.None);
+        Assert.Equal(id, first.Id);
+        f.Events.Clear();
+
+        var again = await f.Service.CreateWithIdAsync(id, request with { Position = "Other" }, CancellationToken.None);
+        Assert.Same(first, again);
+        Assert.Equal("Head", again.Position);
+        Assert.Single(f.Memberships.Rows);
+        Assert.Empty(f.Events.Types);
+    }
 }
