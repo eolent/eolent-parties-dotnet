@@ -4,6 +4,10 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+### Added
+
+- **`IPartyWriter` in the Contracts (PRD K5, K6).** Another module can create a person, a company or a membership through the Contracts, with exactly the rules, events and audit of the HTTP operations. A create is idempotent by an id the caller chooses: a repeat with an id that already exists returns the first record and changes nothing. It needs no new table and no migration. It is for the CRM's conversion of a lead; the calling module checks its own permission.
+
 ## 0.2.0-alpha.9
 
 **Upgrade from `0.2.0-alpha.8`:** this version needs the kernel `0.2.0-alpha.9` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.9` in `Directory.Packages.props`, then restore. **The module has a schema change:** add a migration to the application (`eolent migrations add WidenPersonNameKey`), see below.

@@ -410,4 +410,20 @@ public sealed class CompanyServiceTests
         var refused = await RefusedAsync(() => service.UpdateAsync(natural, Patch($$"""{ "personId": "{{deactivated.Id}}" }"""), CancellationToken.None));
         Assert.Equal("Parties.Company.PersonNotActive", Assert.Single(refused.Items).Code);
     }
+
+    [Fact]
+    [Trait("requirement", "K6")]
+    public async Task A_company_created_with_a_chosen_id_is_returned_unchanged_on_a_repeat_and_announced_once()
+    {
+        var (service, store, _, outbox) = Create();
+        var id = Guid.CreateVersion7();
+        var first = await service.CreateWithIdAsync(id, new CreateCompany("Acme", "legalEntity", "123", Country: "cz"), CancellationToken.None);
+        Assert.Equal(id, first.Id);
+
+        var again = await service.CreateWithIdAsync(id, new CreateCompany("Another", "legalEntity", "999", Country: "cz"), CancellationToken.None);
+        Assert.Same(first, again);
+        Assert.Equal("Acme", again.Name);
+        Assert.Single(store.Rows);
+        Assert.Equal(["parties.company.created"], outbox.Types);
+    }
 }

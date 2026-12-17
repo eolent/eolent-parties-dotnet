@@ -6,6 +6,7 @@
 
 - [Manifest](Eolent.Parties.Api/module.json): permissions, entities, events and operations
 - [Lookups for other modules](Eolent.Parties.Contracts/CompanyLookup.cs): get, get many, search
+- [Creating parties for other modules](Eolent.Parties.Contracts/PartyWriter.cs): person, company, membership; idempotent by an id the caller chooses
 
 ## Docs
 

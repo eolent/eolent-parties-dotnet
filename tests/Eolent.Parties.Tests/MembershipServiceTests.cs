@@ -10,6 +10,7 @@ using Eolent.Kernel.Identifiers;
 using Eolent.Kernel.Outbox;
 using Eolent.Kernel.Persistence;
 using Eolent.Parties.Application;
+using Eolent.Parties.Contracts;
 using Eolent.Parties.Domain;
 
 namespace Eolent.Parties.Tests;
@@ -442,5 +443,50 @@ public sealed class MembershipServiceTests
         Assert.Null(worker.ReportsToMembershipId);
         await RefusedAsync(() => f.Service.UpdateAsync(worker, Patch("""{ "validFrom": "tomorrow" }"""), CancellationToken.None));
         await RefusedAsync(() => f.Service.UpdateAsync(worker, Patch("""{ "validFrom": null }"""), CancellationToken.None));
+    }
+
+    [Fact]
+    [Trait("requirement", "K6")]
+    public async Task A_membership_created_with_a_chosen_id_is_returned_unchanged_on_a_repeat_and_announced_once()
+    {
+        var f = new Fixture();
+        var person = f.AddPerson("Jan", "Nowák");
+        var request = new CreateMembership(f.Company.Id, person.Id, await f.NameIdAsync("contact"), new DateOnly(2026, 1, 1), "Head");
+        var id = Guid.CreateVersion7();
+        var first = await f.Service.CreateWithIdAsync(id, request, CancellationToken.None);
+        Assert.Equal(id, first.Id);
+        f.Events.Clear();
+
+        var again = await f.Service.CreateWithIdAsync(id, request with { Position = "Other" }, CancellationToken.None);
+        Assert.Same(first, again);
+        Assert.Equal("Head", again.Position);
+        Assert.Single(f.Memberships.Rows);
+        Assert.Empty(f.Events.Types);
+    }
+
+    [Fact]
+    [Trait("requirement", "K6")]
+    public async Task A_repeat_membership_create_through_the_writer_is_a_pure_read_that_reports_the_stored_code()
+    {
+        var f = new Fixture();
+        var person = f.AddPerson("Jan", "Nowák");
+        var unit = new Unit();
+        var ids = new Ids();
+        var writer = new PartyWriter(
+            new PersonService(f.People, unit, ids, TimeProvider.System, f.Events, new PersonServiceTests.Confirmer(null)),
+            new CompanyService(f.Companies, unit, ids, TimeProvider.System, f.Events, f.People),
+            f.Service,
+            f.Names2,
+            f.Names);
+        var id = Guid.CreateVersion7();
+        var first = await writer.CreateMembershipAsync(id, new NewMembership(f.Company.Id, person.Id, "contact", new DateOnly(2026, 1, 1)), CancellationToken.None);
+        Assert.Equal("contact", first.RelationshipCode);
+        f.Events.Clear();
+
+        // The repeat names a code that does not exist: it still returns the stored record with the stored code.
+        var again = await writer.CreateMembershipAsync(id, new NewMembership(f.Company.Id, person.Id, "no-such-code", new DateOnly(2030, 1, 1)), CancellationToken.None);
+        Assert.Equal(first, again);
+        Assert.Single(f.Memberships.Rows);
+        Assert.Empty(f.Events.Types);
     }
 }
