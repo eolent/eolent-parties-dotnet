@@ -4,9 +4,17 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+## 0.2.0-alpha.13
+
+**Upgrade from `0.2.0-alpha.9`:** this version needs the kernel `0.2.0-alpha.13` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.13` in `Directory.Packages.props`, then restore. The module has no schema change. `0.2.0-alpha.10`, `-alpha.11` and `-alpha.12` were never released for this module; the kernel's versions in between are covered by this one.
+
 ### Added
 
 - **`IPartyWriter` in the Contracts (PRD K5, K6).** Another module can create a person, a company or a membership through the Contracts, with exactly the rules, events and audit of the HTTP operations. A create is idempotent by an id the caller chooses: a repeat with an id that already exists returns the first record and changes nothing. It needs no new table and no migration. It is for the CRM's conversion of a lead; the calling module checks its own permission.
+
+### Changed
+
+- **Built on the kernel `0.2.0-alpha.13`** (`EolentKernelVersion`), one version for all of Eolent (hub ADR 0024). The description (`openapi/parties.v1.json`) did not change.
 
 ## 0.2.0-alpha.9
 
