@@ -271,8 +271,8 @@
         "dependencies": {
           "Eolent.Kernel": "[0.2.0-alpha.15, )",
           "Eolent.Kernel.Validation": "[0.2.0-alpha.15, )",
-          "Eolent.Parties.Contracts": "[0.2.0-alpha.14, )",
-          "Eolent.Parties.Domain": "[0.2.0-alpha.14, )"
+          "Eolent.Parties.Contracts": "[0.2.0-alpha.15, )",
+          "Eolent.Parties.Domain": "[0.2.0-alpha.15, )"
         }
       },
       "eolent.parties.contracts": {
