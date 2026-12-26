@@ -4,6 +4,14 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+## 0.2.0-alpha.17
+
+**Upgrade from `0.2.0-alpha.15`:** this version needs the kernel `0.2.0-alpha.17` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.17` in `Directory.Packages.props`, then restore. The module has no schema change, and nothing in the module itself changed between `0.2.0-alpha.15` and this version. `0.2.0-alpha.16` was never released for this module.
+
+### Changed
+
+- **Built on the kernel `0.2.0-alpha.17`** (`EolentKernelVersion`), one version for all of Eolent (hub ADR 0024). The kernel's people lookup moved from `GET /api/v1/people` to `GET /api/v1/user-lookup` in that version, because it clashed with the `/api/v1/people` route of this module. The routes of this module are unchanged, and so is the description (`openapi/parties.v1.json`).
+
 ## 0.2.0-alpha.15
 
 **Upgrade from `0.2.0-alpha.14`:** this version needs the kernel `0.2.0-alpha.15` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.15` in `Directory.Packages.props`, then restore. The module has no schema change, and nothing in the module itself changed between `0.2.0-alpha.14` and this version.
