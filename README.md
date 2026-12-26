@@ -30,7 +30,6 @@ The module registers its own model, and the application's context takes it from 
 | Version of `Eolent.Parties` | Kernel (`Eolent.Kernel*`) |
 |---|---|
 | `0.2.0-alpha.17` | `>=0.2.0-alpha.17 <0.3.0` |
-| `0.2.0-alpha.16` | `>=0.2.0-alpha.16 <0.3.0` |
 | `0.2.0-alpha.15` | `>=0.2.0-alpha.15 <0.3.0` |
 | `0.2.0-alpha.14` | `>=0.2.0-alpha.14 <0.3.0` |
 | `0.2.0-alpha.13` | `>=0.2.0-alpha.13 <0.3.0` |
