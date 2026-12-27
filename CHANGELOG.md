@@ -4,6 +4,19 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+## 0.2.0-alpha.18
+
+**Upgrade from `0.2.0-alpha.17`:** this version needs the kernel `0.2.0-alpha.18` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.18` in `Directory.Packages.props`, then restore. The module has no schema change, and its routes and description (`openapi/parties.v1.json`) are unchanged.
+
+### Added
+
+- **The module's messages in ten more languages:** German, Spanish, French, Italian, Brazilian Portuguese, Polish, Dutch, Slovak, Japanese and Simplified Chinese (`i18n/*.json`), machine drafts that are unreviewed. The continuous integration check of the languages now expects all twelve.
+
+### Changed
+
+- **Built on the kernel `0.2.0-alpha.18`** (`EolentKernelVersion`), one version for all of Eolent (hub ADR 0024).
+- The continuous integration now checks this module's manifest against the API path registry of the hub, so a route, operation id, permission, event or error code that clashes with the kernel or another add-on fails the build.
+
 ## 0.2.0-alpha.17
 
 **Upgrade from `0.2.0-alpha.15`:** this version needs the kernel `0.2.0-alpha.17` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.17` in `Directory.Packages.props`, then restore. The module has no schema change, and nothing in the module itself changed between `0.2.0-alpha.15` and this version. `0.2.0-alpha.16` was never released for this module.
