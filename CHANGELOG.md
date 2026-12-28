@@ -4,6 +4,15 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+## 0.2.0-alpha.19
+
+**Upgrade from `0.2.0-alpha.18`:** this version needs the kernel `0.2.0-alpha.19` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.19` in `Directory.Packages.props`, then restore. The module has no schema change, and its routes and description (`openapi/parties.v1.json`) are unchanged.
+
+### Changed
+
+- **Built on the kernel `0.2.0-alpha.19`** (`EolentKernelVersion`), one version for all of Eolent (hub ADR 0024). Released with every kernel release at the kernel's version (hub ADR 0024); no change of its own.
+- The `HUB_REF` pins of the continuous integration checks moved to the current hub main.
+
 ## 0.2.0-alpha.18
 
 **Upgrade from `0.2.0-alpha.17`:** this version needs the kernel `0.2.0-alpha.18` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.18` in `Directory.Packages.props`, then restore. The module has no schema change, and its routes and description (`openapi/parties.v1.json`) are unchanged.
