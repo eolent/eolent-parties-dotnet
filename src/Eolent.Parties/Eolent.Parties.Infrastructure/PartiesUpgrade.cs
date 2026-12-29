@@ -32,10 +32,10 @@ public static class PartiesUpgrade
                 AND (other."TaxClaim" IS NOT NULL OR other."CreatedAt" < parties_company."CreatedAt" OR (other."CreatedAt" = parties_company."CreatedAt" AND other."Id" < parties_company."Id")))
         """;
 
-    // PRD D6: the position of the memberships of a person erased before. The rows get no new version: they only lose a value that nothing may write back.
+    // PRD D6: the position of the memberships of a person erased before. The answer of a membership shows the position, so the row gets a new version (the old one with a mark in front, in SQL that both databases read).
     private const string ClearErasedPositions =
         """
-        UPDATE parties_membership SET "Position" = NULL
+        UPDATE parties_membership SET "Position" = NULL, "Version" = CONCAT('e-', SUBSTRING("Version", 1, 62))
         WHERE "Position" IS NOT NULL AND EXISTS (
             SELECT 1 FROM parties_person person
             WHERE person."TenantId" = parties_membership."TenantId" AND person."Id" = parties_membership."PersonId" AND person."ErasedAt" IS NOT NULL)

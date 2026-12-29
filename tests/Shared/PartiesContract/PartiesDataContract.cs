@@ -616,6 +616,56 @@ public abstract class PartiesDataContract
 
     [Fact]
     [Trait("requirement", "C6")]
+    [Trait("requirement", "C8")]
+    [Trait("requirement", "X3")]
+    public async Task A_tax_number_and_a_further_vat_number_that_are_the_same_are_not_both_kept_when_requests_race()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        var holder = NewCompany("Holder");
+        await using (var db = Context(database))
+        {
+            db.Add(holder);
+            await db.SaveChangesAsync();
+        }
+
+        async Task<Exception?> TryAsync(Func<CompanyService, CancellationToken, Task> work)
+        {
+            await using var db = Context(database);
+            var service = Companies(db);
+            try
+            {
+                await service.InSerializableAsync(async token =>
+                {
+                    await work(service, token);
+                    return true;
+                }, CancellationToken.None);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+
+        // No index spans the two tables: only the serialisable transaction keeps one of the two out.
+        for (var round = 0; round < 10; round++)
+        {
+            var number = "1234567" + round;
+            var results = await Task.WhenAll(
+                TryAsync((service, token) => service.CreateAsync(new CreateCompany("Racer " + number, CompanyKinds.LegalEntity, null, "CZ" + number, "CZ"), token)),
+                TryAsync(async (service, token) => await service.AddNumberAsync(await service.GetRequiredAsync(holder.Id, token), new CreateCompanyNumber("vat", number, "CZ"), token)));
+            Assert.Single(results, static r => r is null);
+            Assert.All(results.Where(static r => r is not null), r => Assert.True(r is Eolent.Kernel.Errors.EolentValidationException or Eolent.Kernel.Errors.EolentUnavailableException, $"unexpected: {r}"));
+
+            // The next round adds another number of the same type to the holder.
+            await using var clean = Context(database);
+            await clean.Set<CompanyNumber>().ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    [Trait("requirement", "C6")]
     public async Task The_upgrade_fills_the_comparison_forms_over_existing_duplicates_and_the_oldest_holds_each()
     {
         var database = Guid.NewGuid().ToString();
@@ -739,10 +789,16 @@ public abstract class PartiesDataContract
 
         await using (var db = Context(database))
         {
+            var before = await db.Set<Membership>().AsNoTracking().ToDictionaryAsync(static m => m.PersonId, static m => m.Version);
             foreach (var statement in Eolent.Parties.Infrastructure.PartiesUpgrade.Statements.Concat(Eolent.Parties.Infrastructure.PartiesUpgrade.Statements))
             {
                 await db.Database.ExecuteSqlRawAsync(statement);
             }
+
+            // Only the membership that changed has another version, and a repeat leaves it.
+            var after = await db.Set<Membership>().AsNoTracking().ToDictionaryAsync(static m => m.PersonId, static m => m.Version);
+            Assert.Equal("e-" + before[erasedBefore.Id], after[erasedBefore.Id]);
+            Assert.Equal((before[erasedNow.Id], before[kept.Id]), (after[erasedNow.Id], after[kept.Id]));
 
             var people = new EfPersonStore(db);
             var service = new ErasureService(new EfCompanyStore(db), people, new EfErasureStore(db), new FixedHasher(), new SaveUnit(db), TimeProvider.System, new Quiet(), new EfMembershipStore(db));
