@@ -7477,7 +7477,7 @@
         "tags": [
           "parties"
         ],
-        "summary": "Erase a person for a data-protection request: their personal facts become placeholders and their legacy identifier is removed, the id and the memberships stay. The company of kind naturalPerson that is the same human is erased too. Cannot be undone.",
+        "summary": "Erase a person for a data-protection request: their personal facts become placeholders and their legacy identifier is removed, the id and the memberships stay, without their position. The company of kind naturalPerson that is the same human is erased too. Cannot be undone.",
         "x-eolent-permission": "Parties.Erase",
         "x-eolent-tenancy": "tenantScoped",
         "security": [
@@ -7517,7 +7517,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Erase a person for a data-protection request: their personal facts become placeholders and their legacy identifier is removed, the id and the memberships stay. The company of kind naturalPerson that is the same human is erased too. Cannot be undone.",
+            "description": "Erase a person for a data-protection request: their personal facts become placeholders and their legacy identifier is removed, the id and the memberships stay, without their position. The company of kind naturalPerson that is the same human is erased too. Cannot be undone.",
             "content": {
               "application/json": {
                 "schema": {

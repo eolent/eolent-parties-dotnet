@@ -88,7 +88,7 @@ internal static class PeopleEndpoints
             .Produces<PersonResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/people/{personId}/erase", (Func<string, HttpContext, PersonService, ErasureService, IMembershipLookup, Task<IResult>>)EraseAsync)
             .RequirePermission("Parties.Erase")
-            .EolentOperation(PartiesEndpoints.Module, "partiesPeopleErase", Tenancy.TenantScoped, "Person", "Erase a person for a data-protection request: their personal facts become placeholders and their legacy identifier is removed, the id and the memberships stay. The company of kind naturalPerson that is the same human is erased too. Cannot be undone.")
+            .EolentOperation(PartiesEndpoints.Module, "partiesPeopleErase", Tenancy.TenantScoped, "Person", "Erase a person for a data-protection request: their personal facts become placeholders and their legacy identifier is removed, the id and the memberships stay, without their position. The company of kind naturalPerson that is the same human is erased too. Cannot be undone.")
             .Idempotent()
             .RequiresIfMatch()
             .EmitsETag()
@@ -167,9 +167,13 @@ internal static class PeopleEndpoints
 
     private static async Task<IResult> EraseAsync(string personId, HttpContext context, PersonService service, ErasureService erasure, IMembershipLookup memberships)
     {
-        var person = await service.GetRequiredAsync(ParseId(personId), context.RequestAborted).ConfigureAwait(false);
-        context.Request.CheckIfMatch(person);
-        await erasure.ErasePersonAsync(person, context.RequestAborted).ConfigureAwait(false);
+        var person = await erasure.InSerializableAsync(async token =>
+        {
+            var loaded = await service.GetRequiredAsync(ParseId(personId), token).ConfigureAwait(false);
+            context.Request.CheckIfMatch(loaded);
+            await erasure.ErasePersonAsync(loaded, token).ConfigureAwait(false);
+            return loaded;
+        }, context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(person);
         return Results.Ok(await ShowOneAsync(person, service, memberships, context.RequestAborted).ConfigureAwait(false));
     }

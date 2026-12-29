@@ -280,9 +280,13 @@ public static class PartiesEndpoints
 
     private static async Task<IResult> EraseCompanyAsync(string companyId, HttpContext context, CompanyService service, ErasureService erasure)
     {
-        var company = await service.GetRequiredAsync(ParseId(companyId), context.RequestAborted).ConfigureAwait(false);
-        context.Request.CheckIfMatch(company);
-        await erasure.EraseCompanyAsync(company, context.RequestAborted).ConfigureAwait(false);
+        var company = await erasure.InSerializableAsync(async token =>
+        {
+            var loaded = await service.GetRequiredAsync(ParseId(companyId), token).ConfigureAwait(false);
+            context.Request.CheckIfMatch(loaded);
+            await erasure.EraseCompanyAsync(loaded, token).ConfigureAwait(false);
+            return loaded;
+        }, context.RequestAborted).ConfigureAwait(false);
         context.Response.SetETag(company);
         return Results.Ok(Show(company));
     }

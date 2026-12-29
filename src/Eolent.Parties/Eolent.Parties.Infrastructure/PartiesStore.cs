@@ -492,6 +492,10 @@ public sealed class EfMembershipStore : IMembershipStore
         => await Memberships.AsNoTracking().Where(m => m.CompanyId == companyId).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Membership>> GetPositionedAsync(Guid personId, CancellationToken cancellationToken)
+        => await Memberships.Where(m => m.PersonId == personId && m.Position != null).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Membership>> ListForPersonAsync(Guid personId, CancellationToken cancellationToken)
         => await Memberships.AsNoTracking().Where(m => m.PersonId == personId).ToListAsync(cancellationToken).ConfigureAwait(false);
 

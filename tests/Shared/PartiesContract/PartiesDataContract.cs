@@ -717,6 +717,43 @@ public abstract class PartiesDataContract
         Assert.Equal(1, await check.Set<Company>().CountAsync());
     }
 
+    [Fact]
+    [Trait("requirement", "D6")]
+    public async Task The_upgrade_clears_the_position_of_the_memberships_of_a_person_erased_before_and_erasing_clears_it_now()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        var company = NewCompany("Acme");
+        var erasedBefore = NewPerson("x", "y");
+        erasedBefore.ErasedAt = DateTimeOffset.UtcNow;
+        var erasedNow = NewPerson("Jan", "Nowak");
+        var kept = NewPerson("Eva", "Kept");
+        var name = new RelationshipName { Id = Guid.CreateVersion7(), Code = "employee" };
+        Membership Of(Person person) => new() { Id = Guid.CreateVersion7(), CompanyId = company.Id, PersonId = person.Id, RelationshipNameId = name.Id, ValidFrom = new DateOnly(2020, 1, 1), Position = "Head", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+        await using (var db = Context(database))
+        {
+            db.AddRange(company, erasedBefore, erasedNow, kept, name);
+            db.AddRange(Of(erasedBefore), Of(erasedNow), Of(kept));
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = Context(database))
+        {
+            foreach (var statement in Eolent.Parties.Infrastructure.PartiesUpgrade.Statements.Concat(Eolent.Parties.Infrastructure.PartiesUpgrade.Statements))
+            {
+                await db.Database.ExecuteSqlRawAsync(statement);
+            }
+
+            var people = new EfPersonStore(db);
+            var service = new ErasureService(new EfCompanyStore(db), people, new EfErasureStore(db), new FixedHasher(), new SaveUnit(db), TimeProvider.System, new Quiet(), new EfMembershipStore(db));
+            await service.ErasePersonAsync((await people.GetAsync(erasedNow.Id, CancellationToken.None))!, CancellationToken.None);
+        }
+
+        await using var read = Context(database);
+        var positions = await read.Set<Membership>().AsNoTracking().ToDictionaryAsync(static m => m.PersonId, static m => m.Position);
+        Assert.Equal((null, null, "Head"), (positions[erasedBefore.Id], positions[erasedNow.Id], positions[kept.Id]));
+    }
+
     private static CompanyNumber Number(Company company, string type, string value, string? country)
     {
         var number = new CompanyNumber { Id = Guid.CreateVersion7(), CompanyId = company.Id, CreatedAt = DateTimeOffset.UtcNow };
@@ -849,7 +886,7 @@ public abstract class PartiesDataContract
         {
             var companies = new EfCompanyStore(db);
             var loaded = (await companies.GetAsync(company.Id, CancellationToken.None))!;
-            var service = new ErasureService(companies, new EfPersonStore(db), new EfErasureStore(db), new FixedHasher(), new SaveUnit(db), TimeProvider.System, new Quiet());
+            var service = new ErasureService(companies, new EfPersonStore(db), new EfErasureStore(db), new FixedHasher(), new SaveUnit(db), TimeProvider.System, new Quiet(), new EfMembershipStore(db));
             await service.EraseCompanyAsync(loaded, CancellationToken.None);
         }
 

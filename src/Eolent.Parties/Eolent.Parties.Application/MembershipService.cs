@@ -152,6 +152,13 @@ public sealed class MembershipService : IMembershipLookup
         patch.ThrowIfInvalid();
         var draft = MembershipDraft.From(membership, patch);
         new MembershipDraftValidator().Validate(draft).ThrowIfInvalid();
+
+        // D6: nothing is written about an erased person. Ending the membership and changing its manager still work.
+        if (PartyText.Clean(draft.Position) is { } position && position != membership.Position
+            && await _people.GetAsync(membership.PersonId, cancellationToken).ConfigureAwait(false) is { IsErased: true })
+        {
+            throw new EolentValidationException([new ValidationItem("Parties.Person.Erased", "position")]);
+        }
         var from = draft.ParsedValidFrom;
         if (membership.ValidTo is { } end && end < from)
         {

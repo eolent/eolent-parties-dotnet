@@ -45,7 +45,7 @@ public sealed class MembershipServiceTests
         }
     }
 
-    private sealed class MemoryMemberships : IMembershipStore
+    internal sealed class MemoryMemberships : IMembershipStore
     {
         public List<Membership> Rows { get; } = [];
 
@@ -55,6 +55,9 @@ public sealed class MembershipServiceTests
 
         public Task<IReadOnlyList<Membership>> ListForCompanyAsync(Guid companyId, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<Membership>>([.. Rows.Where(r => r.CompanyId == companyId)]);
+
+        public Task<IReadOnlyList<Membership>> GetPositionedAsync(Guid personId, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Membership>>([.. Rows.Where(r => r.PersonId == personId && r.Position is not null)]);
 
         public Task<IReadOnlyList<Membership>> ListForPersonAsync(Guid personId, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<Membership>>([.. Rows.Where(r => r.PersonId == personId)]);
@@ -104,6 +107,26 @@ public sealed class MembershipServiceTests
         }
 
         public void Clear() => Types.Clear();
+    }
+
+    [Fact]
+    [Trait("requirement", "D6")]
+    public async Task No_position_is_written_about_an_erased_person_while_ending_and_the_manager_still_work()
+    {
+        var f = new Fixture();
+        var person = f.AddPerson("Jan", "Nowak");
+        var membership = await f.LinkAsync(person, from: "2020-01-01");
+        membership.Position = null;
+        person.ErasedAt = DateTimeOffset.UtcNow;
+        static MergePatch Change(string json) => MergePatch.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, MembershipDraft.PatchNames);
+
+        var refused = await Assert.ThrowsAsync<EolentValidationException>(() => f.Service.UpdateAsync(membership, Change("""{ "position": "Head" }"""), CancellationToken.None));
+        Assert.Equal(("Parties.Person.Erased", "position"), (Assert.Single(refused.Items).Code, refused.Items[0].BodyPath));
+        Assert.Null(membership.Position);
+
+        await f.Service.UpdateAsync(membership, Change("""{ "position": null, "reportsToMembershipId": null }"""), CancellationToken.None);
+        await f.Service.EndAsync(membership, new EndMembership(new DateOnly(2021, 1, 1)), CancellationToken.None);
+        Assert.Equal(new DateOnly(2021, 1, 1), membership.ValidTo);
     }
 
     private sealed class Fixture

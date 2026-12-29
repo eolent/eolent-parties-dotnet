@@ -18,6 +18,8 @@ The migration adds:
 - the table `parties_company_number` (PRD C8);
 - two columns of `parties_company`, `TaxKey` and `TaxClaim`, with a unique index over the tenant and `TaxClaim` and an index over the tenant and `TaxKey` (PRD C6). The data step fills them; companies that share a number stay as they are, the oldest of them holds it.
 
+The data steps also clear the position of the memberships of people erased before (PRD D6). Those rows get no new version and no event.
+
 Audit entries written by earlier versions are not changed: the log is append-only, so they keep the values they recorded, also those of records that are erased.
 
 ### Added
@@ -29,6 +31,7 @@ Audit entries written by earlier versions are not changed: the log is append-onl
 
 ### Changed
 
+- **Erasing a person clears the position of their memberships**, current and ended, also when the person is erased through the linked company (PRD D6), and publishes `parties.membership.updated` for each. A position can no longer be written on a membership of an erased person (`Parties.Person.Erased`, field `position`). The erase operations run in a serialisable transaction, and `ErasureService` takes an `IMembershipStore`; a custom one implements `GetPositionedAsync`.
 - **Linking a company to a person needs `Parties.People.Read`** besides the permission of the company operation, on a create and on a change. Grant it to whoever links.
 - `CreateCompany` and `NewCompany` have a new last parameter `PersonId`, `CompanyResponse` a new property, and `CompanyService` takes an `IPersonLinkGuard`.
 - The message of `Parties.Company.PersonNotActive`, which was missing, is in every language.
