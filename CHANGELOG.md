@@ -4,6 +4,12 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
+**Upgrade:** no schema change, and the routes and the description (`openapi/parties.v1.json`) are unchanged. Audit entries written by earlier versions are not changed: the log is append-only, so they keep the values they recorded, also those of records that are erased.
+
+### Fixed
+
+- **The audit log no longer holds the personal facts of a party** (PRD D3). An entry now says that a company's name, registration number or tax number, a line, city, postal code or region of an address, or the position of a membership was set or changed (`redacted`), and not its value. It holds for every kind of company. The facts of a person were already kept out.
+
 ## 0.2.0-alpha.20
 
 **Upgrade from `0.2.0-alpha.19`:** this version needs the kernel `0.2.0-alpha.20` or later in the `0.2` minor. Raise the kernel (`EolentVersion` in an application made with `dotnet new eolent-saas`) and `Eolent.Parties` to `0.2.0-alpha.20` in `Directory.Packages.props`, then restore. The module has no schema change, and its routes and description (`openapi/parties.v1.json`) are unchanged.

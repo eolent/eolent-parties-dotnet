@@ -19,6 +19,8 @@
     <PackageReference Include="Eolent.Kernel.Testing" />
     <PackageReference Include="Eolent.Kernel.Testing.Data.PostgreSql" />
     <PackageReference Include="Eolent.Kernel.Testing.Data.SqlServer" />
+    <!-- The audit log add-on, so AuditTests sees the entries an application with auditing would keep. -->
+    <PackageReference Include="Eolent.Audit" />
     <!-- The architecture rules as a library (ArchitectureTests); GeneratePathProperty gives the folder of the package, whose layer rule files are copied next to the tests. -->
     <PackageReference Include="Eolent.Architecture" GeneratePathProperty="true" />
   </ItemGroup>
