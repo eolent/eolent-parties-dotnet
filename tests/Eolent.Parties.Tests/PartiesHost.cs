@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Eolent.Audit.Api;
 using Eolent.Kernel.AspNetCore;
 using Eolent.Kernel.Authorization;
 using Eolent.Kernel.Data;
@@ -50,14 +51,26 @@ public sealed class PartiesHost : IAsyncDisposable
         public Task<TenantInfo?> FindBySlugAsync(string slug, CancellationToken cancellationToken) => Task.FromResult(All.FirstOrDefault(t => t.Slug == slug));
     }
 
-    public PartiesHost()
+    public PartiesHost(bool audit = false)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new Capture(Errors));
         builder.Configuration["Parties:TombstoneSecret"] = "test-secret-of-the-installation";
-        builder.Services.AddEolent(modules => modules.AddModule(new PartiesModule()));
+        builder.Services.AddEolent(modules =>
+        {
+            modules.AddModule(new PartiesModule());
+            if (audit)
+            {
+                modules.AddModule(new AuditModule());
+            }
+        });
+        if (audit)
+        {
+            builder.Services.AddEolentAudit();
+        }
+
         builder.Services.AddEolentTenancy();
         builder.Services.AddSingleton<ITenantDirectory, Tenants>();
         builder.Services.AddEolentAuthorization(options => options.HostPrincipalsMayHoldTenantPermissions = true);

@@ -11,6 +11,34 @@
           "Microsoft.CodeAnalysis.BannedApiAnalyzers": "5.6.0"
         }
       },
+      "Eolent.Audit": {
+        "type": "Direct",
+        "requested": "[0.2.0-alpha.20, )",
+        "resolved": "0.2.0-alpha.20",
+        "contentHash": "GWoBL2FoGlTI82Cot0x0+h/sTpU9XgbjRGM0DCjz6BFXHwxd1tARYMVIRF7+pfG22MmFRqSDuAHIiy7ntHjAHg==",
+        "dependencies": {
+          "Cronos": "0.13.0",
+          "Eolent.Audit.Api": "0.2.0-alpha.20",
+          "Eolent.Audit.Application": "0.2.0-alpha.20",
+          "Eolent.Audit.Domain": "0.2.0-alpha.20",
+          "Eolent.Audit.Infrastructure": "0.2.0-alpha.20",
+          "LateApexEarlySpeed.Json.Schema": "5.0.1",
+          "MessageFormat": "8.0.0",
+          "Microsoft.AspNetCore.Authentication.JwtBearer": "10.0.16",
+          "Microsoft.Bcl.Cryptography": "10.0.16",
+          "Microsoft.EntityFrameworkCore": "10.0.16",
+          "Microsoft.EntityFrameworkCore.Relational": "10.0.16",
+          "Microsoft.Extensions.Configuration": "10.0.15",
+          "Microsoft.Extensions.Configuration.Binder": "10.0.15",
+          "Microsoft.Extensions.DependencyInjection": "11.0.0",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Hosting.Abstractions": "10.0.16",
+          "Microsoft.Extensions.Http": "10.0.15",
+          "Microsoft.Extensions.Logging": "10.0.16",
+          "Microsoft.Extensions.Logging.Abstractions": "11.0.0",
+          "PublicHoliday": "4.1.0"
+        }
+      },
       "Eolent.Kernel.Testing": {
         "type": "Direct",
         "requested": "[0.2.0-alpha.20, )",
@@ -214,6 +242,92 @@
         "contentHash": "oBDibWezEv4hgj3RIQxI3DVcxkNV1MdrD0d/jhjUu+h3DL+qc0wlkQva15kkwMatXmC/hWp1VP0DMoFXe+BmEw==",
         "dependencies": {
           "Docker.DotNet.Enhanced.Handler.Abstractions": "4.3.3"
+        }
+      },
+      "Eolent.Audit.Api": {
+        "type": "Transitive",
+        "resolved": "0.2.0-alpha.20",
+        "contentHash": "D8nvN4NN/5zUqn3NDAhUttKaS3movSCuuxo8J3D0oQley1Ilu4cGACWffspYb5XlztFKZGFcEecW4cy3P6Wp4Q==",
+        "dependencies": {
+          "Cronos": "0.13.0",
+          "Eolent.Audit.Application": "0.2.0-alpha.20",
+          "Eolent.Audit.Infrastructure": "0.2.0-alpha.20",
+          "Eolent.Kernel": "0.2.0-alpha.20",
+          "Eolent.Kernel.AspNetCore": "0.2.0-alpha.20",
+          "LateApexEarlySpeed.Json.Schema": "5.0.1",
+          "MessageFormat": "8.0.0",
+          "Microsoft.AspNetCore.Authentication.JwtBearer": "10.0.16",
+          "Microsoft.Bcl.Cryptography": "10.0.16",
+          "Microsoft.EntityFrameworkCore": "10.0.16",
+          "Microsoft.EntityFrameworkCore.Relational": "10.0.16",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Logging.Abstractions": "11.0.0",
+          "PublicHoliday": "4.1.0"
+        }
+      },
+      "Eolent.Audit.Application": {
+        "type": "Transitive",
+        "resolved": "0.2.0-alpha.20",
+        "contentHash": "EhyI+DVPW7HFbSlUFKlzlAMnKcUEEOOvzFOArmIg6hCX+xnaJOn192wScthG0ljxnZG2upRigfELn5gkL4YhSw==",
+        "dependencies": {
+          "Cronos": "0.13.0",
+          "Eolent.Audit.Domain": "0.2.0-alpha.20",
+          "Eolent.Kernel": "0.2.0-alpha.20",
+          "LateApexEarlySpeed.Json.Schema": "5.0.1",
+          "MessageFormat": "8.0.0",
+          "Microsoft.Extensions.Configuration": "10.0.15",
+          "Microsoft.Extensions.Configuration.Binder": "10.0.15",
+          "Microsoft.Extensions.DependencyInjection": "11.0.0",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Hosting.Abstractions": "10.0.16",
+          "Microsoft.Extensions.Http": "10.0.15",
+          "Microsoft.Extensions.Logging": "10.0.16",
+          "Microsoft.Extensions.Logging.Abstractions": "11.0.0",
+          "PublicHoliday": "4.1.0"
+        }
+      },
+      "Eolent.Audit.Domain": {
+        "type": "Transitive",
+        "resolved": "0.2.0-alpha.20",
+        "contentHash": "LziLYmQnBub8bckJYftjs3La0aemZWjdtGyKBsrPVnq6xlszypncTMU1rjhpB9CKgxd5qDKef0xmQuz574w/VQ==",
+        "dependencies": {
+          "Cronos": "0.13.0",
+          "Eolent.Kernel": "0.2.0-alpha.20",
+          "LateApexEarlySpeed.Json.Schema": "5.0.1",
+          "MessageFormat": "8.0.0",
+          "Microsoft.Extensions.Configuration": "10.0.15",
+          "Microsoft.Extensions.Configuration.Binder": "10.0.15",
+          "Microsoft.Extensions.DependencyInjection": "11.0.0",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Hosting.Abstractions": "10.0.16",
+          "Microsoft.Extensions.Http": "10.0.15",
+          "Microsoft.Extensions.Logging": "10.0.16",
+          "Microsoft.Extensions.Logging.Abstractions": "11.0.0",
+          "PublicHoliday": "4.1.0"
+        }
+      },
+      "Eolent.Audit.Infrastructure": {
+        "type": "Transitive",
+        "resolved": "0.2.0-alpha.20",
+        "contentHash": "pjDEMuWJiEpxwXHFFQjkducxvM8Vo7BxTUTw4+kaatvvoOhK+Z+LKXByjsCOF94uQvRo7mduw/AmshOjuLov0Q==",
+        "dependencies": {
+          "Cronos": "0.13.0",
+          "Eolent.Audit.Application": "0.2.0-alpha.20",
+          "Eolent.Audit.Domain": "0.2.0-alpha.20",
+          "Eolent.Kernel.Data": "0.2.0-alpha.20",
+          "LateApexEarlySpeed.Json.Schema": "5.0.1",
+          "MessageFormat": "8.0.0",
+          "Microsoft.EntityFrameworkCore": "10.0.16",
+          "Microsoft.EntityFrameworkCore.Relational": "10.0.16",
+          "Microsoft.Extensions.Configuration": "10.0.15",
+          "Microsoft.Extensions.Configuration.Binder": "10.0.15",
+          "Microsoft.Extensions.DependencyInjection": "11.0.0",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Hosting.Abstractions": "10.0.16",
+          "Microsoft.Extensions.Http": "10.0.15",
+          "Microsoft.Extensions.Logging": "10.0.16",
+          "Microsoft.Extensions.Logging.Abstractions": "11.0.0",
+          "PublicHoliday": "4.1.0"
         }
       },
       "Eolent.Kernel.Data.PostgreSql": {
