@@ -39,7 +39,8 @@ public sealed record CompanyResponse(
     IReadOnlyList<AddressResponse> Addresses,
     string Version,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    Guid? PersonId);
 
 /// <summary>The envelope of a list (spec/api-conventions.md section 5).</summary>
 public sealed record CompanyListResponse(IReadOnlyList<CompanyResponse> Items, string? NextCursor, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TotalCount = null);
@@ -74,7 +75,7 @@ public static class PartiesEndpoints
             .Produces<CompanyListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/companies", (Func<HttpContext, CompanyService, Task<IResult>>)CreateCompanyAsync)
             .RequirePermission("Parties.Companies.Create")
-            .EolentOperation(Module, "partiesCompaniesCreate", Tenancy.TenantScoped, "Company", "Create a company.")
+            .EolentOperation(Module, "partiesCompaniesCreate", Tenancy.TenantScoped, "Company", "Create a company. A company of kind naturalPerson can name its person with personId, which needs Parties.People.Read too.")
             .Idempotent()
             .Accepts<CreateCompany>("application/json")
             .EmitsETag()
@@ -86,7 +87,7 @@ public static class PartiesEndpoints
             .Produces<CompanyResponse>(StatusCodes.Status200OK);
         endpoints.MapPatch("/api/v1/companies/{companyId}", (Func<string, HttpContext, CompanyService, Task<IResult>>)UpdateCompanyAsync)
             .RequirePermission("Parties.Companies.Update")
-            .EolentOperation(Module, "partiesCompaniesUpdate", Tenancy.TenantScoped, "Company", "Change a company (JSON Merge Patch).")
+            .EolentOperation(Module, "partiesCompaniesUpdate", Tenancy.TenantScoped, "Company", "Change a company (JSON Merge Patch). Setting personId needs Parties.People.Read too.")
             .Accepts<CompanyPatchBody>("application/merge-patch+json", "application/json")
             .RequiresIfMatch()
             .EmitsETag()
@@ -137,7 +138,7 @@ public static class PartiesEndpoints
     }
 
     /// <summary>The body of a company change, for the OpenAPI description: every property is optional and <c>null</c> clears it.</summary>
-    public sealed record CompanyPatchBody(string? Name, string? Kind, string? RegistrationNumber, string? TaxNumber, string? Country, string? Email, string? Phone, string? Language, string? Note);
+    public sealed record CompanyPatchBody(string? Name, string? Kind, string? RegistrationNumber, string? TaxNumber, string? Country, string? Email, string? Phone, string? Language, string? Note, Guid? PersonId);
 
     /// <summary>The body of an address change, for the OpenAPI description.</summary>
     public sealed record AddressPatchBody(string? Type, string? Line1, string? Line2, string? City, string? PostalCode, string? Region, string? Country, bool? IsPrimary);
@@ -145,7 +146,7 @@ public static class PartiesEndpoints
     private static CompanyResponse Show(Company c) => new(
         c.Id, c.Name, c.Kind, c.RegistrationNumber, c.TaxNumber, c.Country, c.Email, c.Phone, c.Language, c.Note, c.Status, c.IsErased,
         [.. c.Addresses.OrderBy(static a => a.CreatedAt).ThenBy(static a => a.Id).Select(static a => new AddressResponse(a.Id, a.Type, a.Line1, a.Line2, a.City, a.PostalCode, a.Region, a.Country, a.IsPrimary))],
-        c.Version, c.CreatedAt, c.UpdatedAt);
+        c.Version, c.CreatedAt, c.UpdatedAt, c.PersonId);
 
     private static async Task<T> ReadBodyAsync<T>(HttpContext context)
         => await context.Request.ReadFromJsonAsync<T>(context.RequestAborted).ConfigureAwait(false) ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);

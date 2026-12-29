@@ -3,6 +3,7 @@
   "Parties.Company.TaxNumberExists.Detail": "Esiste già un’azienda con questo numero fiscale: {existingId}.",
   "Parties.Company.Erased.Detail": "L’azienda è stata cancellata definitivamente e non può essere ripristinata.",
   "Parties.Company.PersonNotFound.Detail": "La persona non esiste o è stata cancellata definitivamente.",
+  "Parties.Company.PersonNotActive.Detail": "La persona è disattivata e non può essere collegata a un’azienda.",
   "Parties.Company.PersonAlreadyLinked.Detail": "La persona è già collegata a un’altra azienda: {existingId}.",
   "Parties.Address.PrimaryCannotBeCleared.Detail": "L’indirizzo principale non può essere disattivato. Imposti invece un altro indirizzo come principale.",
   "Parties.Person.EmailExists.Detail": "Esiste già una persona con questo indirizzo e-mail: {existingId}.",

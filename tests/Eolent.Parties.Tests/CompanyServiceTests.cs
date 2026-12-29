@@ -97,12 +97,17 @@ public sealed class CompanyServiceTests
         public void Clear() => Types.Clear();
     }
 
-    private static (CompanyService Service, MemoryStore Store, CountingUnit Unit, RecordingOutbox Outbox) Create(PersonServiceTests.MemoryPeople? people = null)
+    internal sealed class LinkGuard(bool allowed = true) : IPersonLinkGuard
+    {
+        public Task RequireAsync(CancellationToken cancellationToken) => allowed ? Task.CompletedTask : throw EolentException.Forbidden();
+    }
+
+    private static (CompanyService Service, MemoryStore Store, CountingUnit Unit, RecordingOutbox Outbox) Create(PersonServiceTests.MemoryPeople? people = null, bool mayReadPeople = true)
     {
         var store = new MemoryStore();
         var unit = new CountingUnit();
         var outbox = new RecordingOutbox();
-        return (new CompanyService(store, unit, new Ids(), TimeProvider.System, outbox, people ?? new PersonServiceTests.MemoryPeople()), store, unit, outbox);
+        return (new CompanyService(store, unit, new Ids(), TimeProvider.System, outbox, people ?? new PersonServiceTests.MemoryPeople(), new LinkGuard(mayReadPeople)), store, unit, outbox);
     }
 
     private static CreateAddress Address(bool primary = false, string city = "Brno") => new(AddressTypes.Postal, "Main street 1", null, city, "60200", null, "cz", primary);
@@ -489,6 +494,47 @@ public sealed class CompanyServiceTests
         people.Rows.Add(deactivated);
         var refused = await RefusedAsync(() => service.UpdateAsync(natural, Patch($$"""{ "personId": "{{deactivated.Id}}" }"""), CancellationToken.None));
         Assert.Equal("Parties.Company.PersonNotActive", Assert.Single(refused.Items).Code);
+    }
+
+    [Fact]
+    [Trait("requirement", "C7")]
+    public async Task A_company_of_a_natural_person_is_created_with_its_person_and_refused_as_a_change_is()
+    {
+        var people = new PersonServiceTests.MemoryPeople();
+        var active = new Person { Id = Guid.CreateVersion7(), FirstName = "Jan", LastName = "Nowak" };
+        var deactivated = new Person { Id = Guid.CreateVersion7(), FirstName = "A", LastName = "B", Status = PartyStatuses.Deactivated };
+        var erased = new Person { Id = Guid.CreateVersion7(), FirstName = "X", LastName = "Y", ErasedAt = DateTimeOffset.UtcNow };
+        people.Rows.AddRange([active, deactivated, erased]);
+        var (service, store, _, _) = Create(people);
+        async Task<string> CodeAsync(string kind, Guid person)
+            => Assert.Single((await RefusedAsync(() => service.CreateAsync(new CreateCompany("Jan", kind, PersonId: person), CancellationToken.None))).Items).Code;
+
+        Assert.Equal("Parties.Company.PersonNotFound", await CodeAsync(CompanyKinds.NaturalPerson, Guid.NewGuid()));
+        Assert.Equal("Parties.Company.PersonNotFound", await CodeAsync(CompanyKinds.NaturalPerson, erased.Id));
+        Assert.Equal("Parties.Company.PersonNotActive", await CodeAsync(CompanyKinds.NaturalPerson, deactivated.Id));
+        await RefusedAsync(() => service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity, PersonId: active.Id), CancellationToken.None));
+        Assert.Empty(store.Rows);
+
+        var created = await service.CreateAsync(new CreateCompany("Jan Nowak", CompanyKinds.NaturalPerson, PersonId: active.Id), CancellationToken.None);
+        Assert.Equal(active.Id, created.PersonId);
+        Assert.Equal("Parties.Company.PersonAlreadyLinked", await CodeAsync(CompanyKinds.NaturalPerson, active.Id));
+    }
+
+    [Fact]
+    [Trait("requirement", "C7")]
+    public async Task Linking_needs_the_permission_to_read_people_and_removing_the_link_does_not()
+    {
+        var people = new PersonServiceTests.MemoryPeople();
+        var person = new Person { Id = Guid.CreateVersion7(), FirstName = "Jan", LastName = "Nowak" };
+        people.Rows.Add(person);
+        var (service, store, _, _) = Create(people, mayReadPeople: false);
+        await Assert.ThrowsAsync<EolentException>(() => service.CreateAsync(new CreateCompany("Jan", CompanyKinds.NaturalPerson, PersonId: person.Id), CancellationToken.None));
+        Assert.Empty(store.Rows);
+        var company = await service.CreateAsync(new CreateCompany("Jan", CompanyKinds.NaturalPerson), CancellationToken.None);
+        await Assert.ThrowsAsync<EolentException>(() => service.UpdateAsync(company, Patch($$"""{ "personId": "{{person.Id}}" }"""), CancellationToken.None));
+        company.PersonId = person.Id;
+        await service.UpdateAsync(company, Patch("""{ "personId": null }"""), CancellationToken.None);
+        Assert.Null(company.PersonId);
     }
 
     [Fact]

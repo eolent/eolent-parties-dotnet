@@ -3,6 +3,7 @@
   "Parties.Company.TaxNumberExists.Detail": "Já existe uma empresa com este número fiscal: {existingId}.",
   "Parties.Company.Erased.Detail": "A empresa foi apagada e não pode ser restaurada.",
   "Parties.Company.PersonNotFound.Detail": "A pessoa não existe ou foi apagada.",
+  "Parties.Company.PersonNotActive.Detail": "A pessoa está desativada e não pode ser vinculada a uma empresa.",
   "Parties.Company.PersonAlreadyLinked.Detail": "A pessoa já está vinculada a outra empresa: {existingId}.",
   "Parties.Address.PrimaryCannotBeCleared.Detail": "O endereço principal não pode ser desativado. Defina outro endereço como principal.",
   "Parties.Person.EmailExists.Detail": "Já existe uma pessoa com este endereço de e-mail: {existingId}.",

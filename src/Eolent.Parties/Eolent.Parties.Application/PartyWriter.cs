@@ -45,7 +45,7 @@ public sealed class PartyWriter : IPartyWriter
     {
         RefuseNil(id);
         ArgumentNullException.ThrowIfNull(company);
-        var created = await _companies.CreateWithIdAsync(id, new CreateCompany(company.Name, company.Kind, company.RegistrationNumber, company.TaxNumber, company.Country, company.Email, company.Phone, company.Language, company.Note), cancellationToken).ConfigureAwait(false);
+        var created = await _companies.CreateWithIdAsync(id, new CreateCompany(company.Name, company.Kind, company.RegistrationNumber, company.TaxNumber, company.Country, company.Email, company.Phone, company.Language, company.Note, company.PersonId), cancellationToken).ConfigureAwait(false);
         return CompanyService.Info(created);
     }
 

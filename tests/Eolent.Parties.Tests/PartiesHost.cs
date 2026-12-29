@@ -34,6 +34,8 @@ public sealed class PartiesHost : IAsyncDisposable
 
     public static readonly Guid Reader = Guid.Parse("a0000000-0000-4000-8000-0000000000bb");
 
+    public static readonly Guid CompanyClerk = Guid.Parse("a0000000-0000-4000-8000-0000000000dd");
+
     public static readonly Guid Operator = Guid.Parse("c0000000-0000-4000-8000-0000000000cc");
 
     private readonly WebApplication _app;
@@ -77,6 +79,7 @@ public sealed class PartiesHost : IAsyncDisposable
         var grants = new InMemoryGrantStore();
         grants.Set(Admin, ConformanceFixture.TenantA, true);
         grants.Set(Reader, ConformanceFixture.TenantA, false, "Parties.Companies", "Parties.Companies.Read", "Parties.People", "Parties.People.Read");
+        grants.Set(CompanyClerk, ConformanceFixture.TenantA, false, "Parties.Companies", "Parties.Companies.Read", "Parties.Companies.Create", "Parties.Companies.Update");
         grants.Set(ConformanceFixture.UserB.Subject, ConformanceFixture.TenantB, true);
         grants.Set(Operator, null, false, "Parties.Migration", "Parties.Migration.Resolve");
         builder.Services.AddSingleton<IGrantStore>(grants);

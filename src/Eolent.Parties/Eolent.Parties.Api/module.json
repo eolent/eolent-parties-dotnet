@@ -199,7 +199,7 @@
       "operationId": "partiesCompaniesCreate",
       "method": "POST",
       "path": "/api/v1/companies",
-      "description": "Create a company.",
+      "description": "Create a company. A company of kind naturalPerson can name its person with personId, which needs Parties.People.Read too.",
       "permission": "Parties.Companies.Create",
       "tenancy": "tenantScoped",
       "entity": "Company"
@@ -217,7 +217,7 @@
       "operationId": "partiesCompaniesUpdate",
       "method": "PATCH",
       "path": "/api/v1/companies/{companyId}",
-      "description": "Change a company (JSON Merge Patch).",
+      "description": "Change a company (JSON Merge Patch). Setting personId needs Parties.People.Read too.",
       "permission": "Parties.Companies.Update",
       "tenancy": "tenantScoped",
       "entity": "Company"

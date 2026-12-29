@@ -3,6 +3,7 @@
   "Parties.Company.TaxNumberExists.Detail": "この税番号の会社が既に存在します: {existingId}。",
   "Parties.Company.Erased.Detail": "会社は消去されたため、元に戻すことはできません。",
   "Parties.Company.PersonNotFound.Detail": "個人が存在しないか、消去されました。",
+  "Parties.Company.PersonNotActive.Detail": "この人は無効化されているため、会社にリンクできません。",
   "Parties.Company.PersonAlreadyLinked.Detail": "この個人は、既に別の会社にリンクされています: {existingId}。",
   "Parties.Address.PrimaryCannotBeCleared.Detail": "プライマリの住所はオフにできません。代わりに別の住所をプライマリにしてください。",
   "Parties.Person.EmailExists.Detail": "このメールアドレスの個人が既に存在します: {existingId}。",

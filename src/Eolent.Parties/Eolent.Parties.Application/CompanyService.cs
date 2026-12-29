@@ -42,9 +42,10 @@ public sealed class CompanyService : ICompanyLookup
     private readonly TimeProvider _time;
     private readonly IOutbox _outbox;
     private readonly IPersonStore _people;
+    private readonly IPersonLinkGuard _linkGuard;
 
     /// <summary>Creates the service.</summary>
-    public CompanyService(ICompanyStore store, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, IOutbox outbox, IPersonStore people)
+    public CompanyService(ICompanyStore store, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, IOutbox outbox, IPersonStore people, IPersonLinkGuard linkGuard)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(unit);
@@ -52,6 +53,8 @@ public sealed class CompanyService : ICompanyLookup
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(outbox);
         ArgumentNullException.ThrowIfNull(people);
+        ArgumentNullException.ThrowIfNull(linkGuard);
+        _linkGuard = linkGuard;
         _people = people;
         _store = store;
         _unit = unit;
@@ -87,6 +90,11 @@ public sealed class CompanyService : ICompanyLookup
         draft.ApplyTo(company);
         await RefuseDuplicatesAsync(company, company.TaxKey is not null, cancellationToken).ConfigureAwait(false);
         company.TaxClaim = company.TaxKey;
+        if (company.PersonId is { } linked)
+        {
+            await CheckPersonLinkAsync(company, linked, cancellationToken).ConfigureAwait(false);
+        }
+
         _store.Add(company);
         Publish(Created, company);
         await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -291,9 +299,10 @@ public sealed class CompanyService : ICompanyLookup
             addresses.FirstOrDefault(static a => a.IsPrimary), [.. addresses.Where(static a => !a.IsPrimary)]);
     }
 
-    // C4: the person exists and is not erased, and no other company is linked to them.
+    // C4, C7: the caller may read people; the person exists, is active and is not erased, and no other company is linked to them.
     private async Task CheckPersonLinkAsync(Company company, Guid personId, CancellationToken cancellationToken)
     {
+        await _linkGuard.RequireAsync(cancellationToken).ConfigureAwait(false);
         var person = await _people.GetAsync(personId, cancellationToken).ConfigureAwait(false);
         if (person is null || person.IsErased)
         {

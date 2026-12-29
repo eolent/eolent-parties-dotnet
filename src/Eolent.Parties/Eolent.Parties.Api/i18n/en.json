@@ -3,6 +3,7 @@
   "Parties.Company.TaxNumberExists.Detail": "A company with this tax number already exists: {existingId}.",
   "Parties.Company.Erased.Detail": "The company was erased and cannot be changed back.",
   "Parties.Company.PersonNotFound.Detail": "The person does not exist or was erased.",
+  "Parties.Company.PersonNotActive.Detail": "The person is deactivated and cannot be linked to a company.",
   "Parties.Company.PersonAlreadyLinked.Detail": "The person is already linked to another company: {existingId}.",
   "Parties.Address.PrimaryCannotBeCleared.Detail": "The primary address cannot be turned off. Make another address primary instead.",
   "Parties.Person.EmailExists.Detail": "A person with this e-mail address already exists: {existingId}.",

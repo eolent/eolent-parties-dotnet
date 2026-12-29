@@ -21,6 +21,7 @@ public sealed class PartiesModule : EolentModule
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleModel, PartiesModel>());
         services.TryAddScoped<ICompanyStore, EfCompanyStore>();
+        services.TryAddScoped<IPersonLinkGuard, CallerPersonLinkGuard>();
         services.TryAddScoped<CompanyService>();
         services.TryAddScoped<IPersonStore, EfPersonStore>();
         services.TryAddScoped<IDistinctConfirmer, CallerDistinctConfirmer>();

@@ -23,8 +23,13 @@ Audit entries written by earlier versions are not changed: the log is append-onl
 
 - **One VAT number only once per tenant, however it is written** (PRD C6). Tax numbers are also compared in a form that always starts with a country's VAT prefix (`CZ12345678` and `12345678` of a Czech company are one number). A second company is refused with `Parties.Company.TaxNumberExists` and the first company's id, on a create and on a change of the number or the country; the number is stored and returned as typed. The search finds a tax number with and without its prefix, and `filter[duplicateTaxNumber]=true` on the company list shows the companies that share one from before.
 
+- **A company of a natural person is linked to its person where it is entered** (PRD C7). The create of a company (HTTP and `IPartyWriter`) takes `personId`, with the refusals a change has. The company response carries `personId`.
+
 ### Changed
 
+- **Linking a company to a person needs `Parties.People.Read`** besides the permission of the company operation, on a create and on a change. Grant it to whoever links.
+- `CreateCompany` and `NewCompany` have a new last parameter `PersonId`, `CompanyResponse` a new property, and `CompanyService` takes an `IPersonLinkGuard`.
+- The message of `Parties.Company.PersonNotActive`, which was missing, is in every language.
 - The messages of `Parties.Company.TaxNumberExists` and `.TaxNumberRaced` no longer say "in this country".
 - **Breaking for an own `ICompanyStore`:** `FindByTaxKeyAsync` and `IsTaxClaimedAsync` are new, and `ListAsync`, `SearchAsync` and `CountAsync` take `duplicateTaxNumber`.
 

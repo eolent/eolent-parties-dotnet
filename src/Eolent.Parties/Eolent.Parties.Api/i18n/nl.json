@@ -3,6 +3,7 @@
   "Parties.Company.TaxNumberExists.Detail": "Er bestaat al een bedrijf met dit belastingnummer: {existingId}.",
   "Parties.Company.Erased.Detail": "Het bedrijf is gewist en kan niet worden teruggezet.",
   "Parties.Company.PersonNotFound.Detail": "De persoon bestaat niet of is gewist.",
+  "Parties.Company.PersonNotActive.Detail": "De persoon is gedeactiveerd en kan niet aan een bedrijf worden gekoppeld.",
   "Parties.Company.PersonAlreadyLinked.Detail": "De persoon is al aan een ander bedrijf gekoppeld: {existingId}.",
   "Parties.Address.PrimaryCannotBeCleared.Detail": "Het primaire adres kan niet worden uitgeschakeld. Maak in plaats daarvan een ander adres primair.",
   "Parties.Person.EmailExists.Detail": "Er bestaat al een persoon met dit e-mailadres: {existingId}.",

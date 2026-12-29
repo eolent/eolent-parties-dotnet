@@ -548,7 +548,7 @@ public abstract class PartiesDataContract
         async Task<Exception?> TryAsync()
         {
             await using var db = Context(database);
-            var service = new CompanyService(new EfCompanyStore(db), RealUnit(db), new NewIds(), TimeProvider.System, new Quiet(), new EfPersonStore(db));
+            var service = new CompanyService(new EfCompanyStore(db), RealUnit(db), new NewIds(), TimeProvider.System, new Quiet(), new EfPersonStore(db), new AnyoneMayLink());
             try
             {
                 await service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity, "12345678", null, "CZ"), CancellationToken.None);
@@ -570,7 +570,12 @@ public abstract class PartiesDataContract
         Assert.Equal(1, await check.Set<Company>().CountAsync());
     }
 
-    private static CompanyService Companies(PartiesContext db) => new(new EfCompanyStore(db), RealUnit(db), new NewIds(), TimeProvider.System, new Quiet(), new EfPersonStore(db));
+    private static CompanyService Companies(PartiesContext db) => new(new EfCompanyStore(db), RealUnit(db), new NewIds(), TimeProvider.System, new Quiet(), new EfPersonStore(db), new AnyoneMayLink());
+
+    private sealed class AnyoneMayLink : IPersonLinkGuard
+    {
+        public Task RequireAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
 
     [Fact]
     [Trait("requirement", "C6")]
@@ -673,6 +678,43 @@ public abstract class PartiesDataContract
         Assert.Equal(3, (await store.SearchAsync("CZ 12345678", 50, false, CancellationToken.None)).Count);
         Assert.Equal(3, (await store.SearchAsync("12345678", 50, false, CancellationToken.None, true)).Count);
         Assert.Equal(["Company 3", "Company 4"], (await store.SearchAsync("123", 50, false, CancellationToken.None)).Where(static c => c.Country == "GR").Select(static c => c.Name));
+    }
+
+    [Fact]
+    [Trait("requirement", "C7")]
+    public async Task Companies_created_for_one_person_at_once_leave_one_link()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        var person = NewPerson("Jan", "Nowak");
+        await using (var db = Context(database))
+        {
+            db.Add(person);
+            await db.SaveChangesAsync();
+        }
+
+        async Task<Exception?> TryAsync()
+        {
+            await using var db = Context(database);
+            try
+            {
+                await Companies(db).CreateAsync(new CreateCompany("Jan Nowak", CompanyKinds.NaturalPerson, PersonId: person.Id), CancellationToken.None);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => TryAsync()));
+
+        Assert.Single(results, static r => r is null);
+        Assert.All(results.Where(static r => r is not null), r => Assert.True(
+            r is Eolent.Kernel.Errors.EolentValidationException v && v.Items.Any(i => i.Code == "Parties.Company.PersonAlreadyLinked") || r is Eolent.Kernel.Errors.EolentUnavailableException,
+            $"unexpected: {r}"));
+        await using var check = Context(database);
+        Assert.Equal(1, await check.Set<Company>().CountAsync());
     }
 
     private sealed class SaveUnit(DbContext context) : Eolent.Kernel.Persistence.IUnitOfWork

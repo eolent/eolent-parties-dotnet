@@ -3,6 +3,7 @@
   "Parties.Company.TaxNumberExists.Detail": "Firma s tímto daňovým číslem už existuje: {existingId}.",
   "Parties.Company.Erased.Detail": "Firma byla vymazána a nelze ji vrátit zpět.",
   "Parties.Company.PersonNotFound.Detail": "Osoba neexistuje nebo byla vymazána.",
+  "Parties.Company.PersonNotActive.Detail": "Osoba je deaktivovaná a nelze ji propojit s firmou.",
   "Parties.Company.PersonAlreadyLinked.Detail": "Osoba je už propojena s jinou firmou: {existingId}.",
   "Parties.Address.PrimaryCannotBeCleared.Detail": "Hlavní adresu nelze vypnout. Určete místo ní jinou adresu jako hlavní.",
   "Parties.Person.EmailExists.Detail": "Osoba s touto e-mailovou adresou už existuje: {existingId}.",

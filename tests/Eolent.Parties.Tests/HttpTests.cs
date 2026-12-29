@@ -415,4 +415,39 @@ public sealed class HttpTests : IDisposable
         Assert.Equal(first.Id, Assert.Single(refused.Items).Arguments!["existingId"]);
         Assert.Equal("12345678", first.TaxNumber);
     }
+
+    [Fact]
+    [Trait("requirement", "C7")]
+    public async Task A_company_is_created_with_its_person_over_http_and_erasing_the_person_erases_it()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var person = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/people", new { firstName = "Jan", lastName = "Nowak" }, idempotencyKey: "c7p")));
+        var personId = (await PartiesHost.ReadAsync(person)).GetProperty("id").GetString()!;
+        var created = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", new { name = "Jan Nowak", kind = "naturalPerson", personId }, idempotencyKey: "c7c")));
+        var company = await PartiesHost.ReadAsync(created);
+        Assert.Equal(personId, company.GetProperty("personId").GetString());
+        var companyUrl = "/api/v1/companies/" + company.GetProperty("id").GetString();
+
+        await OkAsync(await client.SendAsync(Request(HttpMethod.Post, $"/api/v1/people/{personId}/erase", ifMatch: person.Headers.ETag!.Tag, idempotencyKey: "c7e")), HttpStatusCode.OK);
+
+        var erased = await PartiesHost.ReadAsync(await client.GetAsync(companyUrl));
+        Assert.True(erased.GetProperty("isErased").GetBoolean());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, erased.GetProperty("personId").ValueKind);
+    }
+
+    [Fact]
+    [Trait("requirement", "C7")]
+    public async Task Creating_a_linked_company_needs_the_permission_to_read_people_over_http_and_through_the_writer()
+    {
+        var client = _host.Client(PartiesHost.CompanyClerk);
+        var body = new { name = "Jan Nowak", kind = "naturalPerson", personId = Guid.NewGuid() };
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", body, idempotencyKey: "c7f"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", new { name = "Jan Nowak", kind = "naturalPerson" }, idempotencyKey: "c7g"))).StatusCode);
+
+        // The writer checks the same permission of the current principal: none here, as in a job with no caller.
+        await using var scope = _host.Services.CreateAsyncScope();
+        using var tenant = AmbientTenantContext.Use(ConformanceFixture.TenantA);
+        var writer = scope.ServiceProvider.GetRequiredService<IPartyWriter>();
+        await Assert.ThrowsAsync<EolentException>(() => writer.CreateCompanyAsync(Guid.CreateVersion7(), new NewCompany("Jan", "naturalPerson", PersonId: Guid.NewGuid()), default));
+    }
 }

@@ -478,7 +478,7 @@ public sealed class MembershipServiceTests
         var ids = new Ids();
         var writer = new PartyWriter(
             new PersonService(f.People, unit, ids, TimeProvider.System, f.Events, new PersonServiceTests.Confirmer(null)),
-            new CompanyService(f.Companies, unit, ids, TimeProvider.System, f.Events, f.People),
+            new CompanyService(f.Companies, unit, ids, TimeProvider.System, f.Events, f.People, new CompanyServiceTests.LinkGuard()),
             f.Service,
             f.Names2,
             f.Names);

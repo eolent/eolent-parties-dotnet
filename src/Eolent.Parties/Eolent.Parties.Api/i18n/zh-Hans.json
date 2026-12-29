@@ -3,6 +3,7 @@
   "Parties.Company.TaxNumberExists.Detail": "已存在具有此税号的公司：{existingId}。",
   "Parties.Company.Erased.Detail": "该公司已被清除，无法恢复。",
   "Parties.Company.PersonNotFound.Detail": "该个人不存在或已被清除。",
+  "Parties.Company.PersonNotActive.Detail": "该联系人已停用，无法关联到公司。",
   "Parties.Company.PersonAlreadyLinked.Detail": "该个人已关联到另一家公司：{existingId}。",
   "Parties.Address.PrimaryCannotBeCleared.Detail": "主地址不能被取消。请改为将另一个地址设为主地址。",
   "Parties.Person.EmailExists.Detail": "已存在具有此电子邮件地址的个人：{existingId}。",

@@ -3,6 +3,7 @@
   "Parties.Company.TaxNumberExists.Detail": "Ein Unternehmen mit dieser Steuernummer existiert bereits: {existingId}.",
   "Parties.Company.Erased.Detail": "Das Unternehmen wurde gelöscht und kann nicht zurückgeändert werden.",
   "Parties.Company.PersonNotFound.Detail": "Die Person existiert nicht oder wurde gelöscht.",
+  "Parties.Company.PersonNotActive.Detail": "Die Person ist deaktiviert und kann nicht mit einem Unternehmen verknüpft werden.",
   "Parties.Company.PersonAlreadyLinked.Detail": "Die Person ist bereits mit einem anderen Unternehmen verknüpft: {existingId}.",
   "Parties.Address.PrimaryCannotBeCleared.Detail": "Die Hauptadresse kann nicht abgeschaltet werden. Machen Sie stattdessen eine andere Adresse zur Hauptadresse.",
   "Parties.Person.EmailExists.Detail": "Eine Person mit dieser E-Mail-Adresse existiert bereits: {existingId}.",

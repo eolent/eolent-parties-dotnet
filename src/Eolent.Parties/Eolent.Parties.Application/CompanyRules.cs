@@ -17,7 +17,8 @@ namespace Eolent.Parties.Application;
 /// <param name="Phone">The phone number.</param>
 /// <param name="Language">The preferred language, a BCP 47 tag.</param>
 /// <param name="Note">A free note.</param>
-public sealed record CreateCompany(string? Name, string? Kind, string? RegistrationNumber = null, string? TaxNumber = null, string? Country = null, string? Email = null, string? Phone = null, string? Language = null, string? Note = null);
+/// <param name="PersonId">The person who is the same human, only for the kind <c>naturalPerson</c> (C4, C7); linking needs <c>Parties.People.Read</c>.</param>
+public sealed record CreateCompany(string? Name, string? Kind, string? RegistrationNumber = null, string? TaxNumber = null, string? Country = null, string? Email = null, string? Phone = null, string? Language = null, string? Note = null, Guid? PersonId = null);
 
 /// <summary>The properties of a company that a client can set, before and after a change: one shape for the rules of a creation and of a patch.</summary>
 public sealed class CompanyDraft
@@ -59,7 +60,7 @@ public sealed class CompanyDraft
     public static CompanyDraft From(CreateCompany request)
     {
         System.ArgumentNullException.ThrowIfNull(request);
-        return new CompanyDraft { Name = request.Name, Kind = request.Kind, RegistrationNumber = request.RegistrationNumber, TaxNumber = request.TaxNumber, Country = request.Country, Email = request.Email, Phone = request.Phone, Language = request.Language, Note = request.Note };
+        return new CompanyDraft { Name = request.Name, Kind = request.Kind, RegistrationNumber = request.RegistrationNumber, TaxNumber = request.TaxNumber, Country = request.Country, Email = request.Email, Phone = request.Phone, Language = request.Language, Note = request.Note, PersonId = request.PersonId?.ToString() };
     }
 
     /// <summary>The draft of a stored company with a patch applied.</summary>
