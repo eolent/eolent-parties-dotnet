@@ -1,6 +1,6 @@
 # Eolent.Parties
 
-The **Parties** add-on module of [Eolent](https://github.com/eolent/eolent): companies (legal entities and people acting as one), their addresses, people, memberships (who works where) and the names of relationships. Other modules point at a company or a person by id and read it through the lookups of `Eolent.Parties.Contracts` (hub ADR 0009); Invoicing is the first module that does.
+The **Parties** add-on module of [Eolent](https://github.com/eolent/eolent): companies (legal entities and people acting as one), their addresses and registration numbers, people, memberships (who works where) and the names of relationships. Other modules point at a company or a person by id and read it through the lookups of `Eolent.Parties.Contracts` (hub ADR 0009); Invoicing is the first module that does.
 
 It is an add-on, not part of the kernel: it lives in its own repository, has the version of the kernel it is released with, and is built on the released kernel packages (`Eolent.Kernel*`, from [eolent-dotnet](https://github.com/eolent/eolent-dotnet)), exactly as a module of your own application would be (hub ADR 0013).
 

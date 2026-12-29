@@ -450,4 +450,35 @@ public sealed class HttpTests : IDisposable
         var writer = scope.ServiceProvider.GetRequiredService<IPartyWriter>();
         await Assert.ThrowsAsync<EolentException>(() => writer.CreateCompanyAsync(Guid.CreateVersion7(), new NewCompany("Jan", "naturalPerson", PersonId: Guid.NewGuid()), default));
     }
+
+    [Fact]
+    [Trait("requirement", "C8")]
+    public async Task Further_numbers_are_added_searched_changed_removed_and_erased_over_http()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var (id, etag) = await CreateCompanyAsync(client, "Numbered");
+        var url = $"/api/v1/companies/{id}";
+        var added = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, url + "/numbers", new { type = "vat", value = "4455", country = "SK" }, etag, "n1")));
+        var company = await PartiesHost.ReadAsync(added);
+        var numberId = company.GetProperty("numbers")[0].GetProperty("id").GetString();
+
+        async Task<int> FoundAsync(string q) => (await PartiesHost.ReadAsync(await client.GetAsync("/api/v1/companies?q=" + q))).GetProperty("items").GetArrayLength();
+
+        Assert.Equal(1, await FoundAsync("4455"));
+        Assert.Equal(1, await FoundAsync("SK4455"));
+
+        var changed = await OkAsync(await client.SendAsync(Request(HttpMethod.Patch, url + "/numbers/" + numberId, new { value = "66" }, added.Headers.ETag!.Tag, contentType: "application/merge-patch+json")), HttpStatusCode.OK);
+        Assert.Equal("66", (await PartiesHost.ReadAsync(changed)).GetProperty("numbers")[0].GetProperty("value").GetString());
+        var removed = await OkAsync(await client.SendAsync(Request(HttpMethod.Delete, url + "/numbers/" + numberId, ifMatch: changed.Headers.ETag!.Tag)), HttpStatusCode.OK);
+        Assert.Equal(0, (await PartiesHost.ReadAsync(removed)).GetProperty("numbers").GetArrayLength());
+
+        var again = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = "LEI1" }, removed.Headers.ETag!.Tag, "n2")));
+        var erased = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, url + "/erase", ifMatch: again.Headers.ETag!.Tag, idempotencyKey: "n3")), HttpStatusCode.OK);
+        Assert.Equal(0, (await PartiesHost.ReadAsync(erased)).GetProperty("numbers").GetArrayLength());
+        var refused = await client.SendAsync(Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = "LEI1" }, erased.Headers.ETag!.Tag, "n4"));
+        Assert.Contains("Parties.Company.Erased", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        var reader = _host.Client(PartiesHost.Reader);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.SendAsync(Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = "L" }, "\"x\"", "n5"))).StatusCode);
+    }
 }

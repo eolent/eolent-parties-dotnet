@@ -15,6 +15,7 @@ foreach (var statement in Eolent.Parties.Infrastructure.PartiesUpgrade.Statement
 
 The migration adds:
 
+- the table `parties_company_number` (PRD C8);
 - two columns of `parties_company`, `TaxKey` and `TaxClaim`, with a unique index over the tenant and `TaxClaim` and an index over the tenant and `TaxKey` (PRD C6). The data step fills them; companies that share a number stay as they are, the oldest of them holds it.
 
 Audit entries written by earlier versions are not changed: the log is append-only, so they keep the values they recorded, also those of records that are erased.
@@ -23,6 +24,7 @@ Audit entries written by earlier versions are not changed: the log is append-onl
 
 - **One VAT number only once per tenant, however it is written** (PRD C6). Tax numbers are also compared in a form that always starts with a country's VAT prefix (`CZ12345678` and `12345678` of a Czech company are one number). A second company is refused with `Parties.Company.TaxNumberExists` and the first company's id, on a create and on a change of the number or the country; the number is stored and returned as typed. The search finds a tax number with and without its prefix, and `filter[duplicateTaxNumber]=true` on the company list shows the companies that share one from before.
 
+- **Further registration numbers of a company** (PRD C8): `vat`, `tax`, `eori`, `lei`, `gln`, `dataBox` and `other`, with `POST`, `PATCH` and `DELETE` under `/api/v1/companies/{companyId}/numbers` (`Parties.Companies.Update`, `If-Match`). The company response carries `numbers`, `CompanyInfo.Numbers` carries them to other modules, the search finds them, and erasure removes them. New codes: `Parties.Company.NumberExists`, `.NumberTypeExists`, `.NumberRaced`, `.NumberTypeRaced`. A `vat` number is compared with every tax number (C6).
 - **A company of a natural person is linked to its person where it is entered** (PRD C7). The create of a company (HTTP and `IPartyWriter`) takes `personId`, with the refusals a change has. The company response carries `personId`.
 
 ### Changed
@@ -31,7 +33,7 @@ Audit entries written by earlier versions are not changed: the log is append-onl
 - `CreateCompany` and `NewCompany` have a new last parameter `PersonId`, `CompanyResponse` a new property, and `CompanyService` takes an `IPersonLinkGuard`.
 - The message of `Parties.Company.PersonNotActive`, which was missing, is in every language.
 - The messages of `Parties.Company.TaxNumberExists` and `.TaxNumberRaced` no longer say "in this country".
-- **Breaking for an own `ICompanyStore`:** `FindByTaxKeyAsync` and `IsTaxClaimedAsync` are new, and `ListAsync`, `SearchAsync` and `CountAsync` take `duplicateTaxNumber`.
+- **Breaking for an own `ICompanyStore`:** `FindByTaxKeyAsync` and `IsTaxClaimedAsync` are new, and `ListAsync`, `SearchAsync` and `CountAsync` take `duplicateTaxNumber`; for further numbers `FindByVatKeyAsync`, `FindByNumberAsync`, `AddNumber` and `RemoveNumber` are new.
 
 ### Fixed
 

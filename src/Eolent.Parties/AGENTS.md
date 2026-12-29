@@ -4,7 +4,7 @@ Guidance for AI coding agents (and humans) working on this module. Read the repo
 
 ## What the module is
 
-A module of Eolent (ADR 0004 layout): companies (legal entities and real people acting as one), their addresses, and (in later steps) people, memberships and the reporting hierarchy. Other modules point at a company by id and read it through `ICompanyLookup` in the Contracts project (ADR 0009). The PRD is `docs/prd/parties.md` and the ERD `docs/erd/parties.md` in the hub, eolent/eolent; **the PRD and the ERD come first; the code follows them.**
+A module of Eolent (ADR 0004 layout): companies (legal entities and real people acting as one), their addresses and further registration numbers, and (in later steps) people, memberships and the reporting hierarchy. Other modules point at a company by id and read it through `ICompanyLookup` in the Contracts project (ADR 0009). The PRD is `docs/prd/parties.md` and the ERD `docs/erd/parties.md` in the hub, eolent/eolent; **the PRD and the ERD come first; the code follows them.**
 
 What is built is what has tests: every test names the PRD requirement it proves with `[Trait("requirement", "C1")]`, and CI runs the hub's `scripts/requirements-check.mjs`, which fails on a requirement with no test (the one exception, D4, is listed in the workflow with its reason).
 

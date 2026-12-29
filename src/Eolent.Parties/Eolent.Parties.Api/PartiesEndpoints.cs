@@ -19,6 +19,9 @@ namespace Eolent.Parties.Api;
 /// <summary>An address as the API shows it.</summary>
 public sealed record AddressResponse(Guid Id, string Type, string Line1, string? Line2, string City, string? PostalCode, string? Region, string Country, bool IsPrimary);
 
+/// <summary>A further registration number as the API shows it (PRD C8).</summary>
+public sealed record CompanyNumberResponse(Guid Id, string Type, string Value, string? Country, string? Label);
+
 /// <summary>
 /// A company as the API shows it: <c>id</c>, <c>createdAt</c> and <c>updatedAt</c> are on every persisted resource (spec/api-conventions.md section 4); <c>version</c> is the concurrency token (section 7), also sent as the <c>ETag</c>.
 /// The legacy identifier is never shown (PRD G1).
@@ -40,7 +43,8 @@ public sealed record CompanyResponse(
     string Version,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    Guid? PersonId);
+    Guid? PersonId,
+    IReadOnlyList<CompanyNumberResponse> Numbers);
 
 /// <summary>The envelope of a list (spec/api-conventions.md section 5).</summary>
 public sealed record CompanyListResponse(IReadOnlyList<CompanyResponse> Items, string? NextCursor, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TotalCount = null);
@@ -70,7 +74,7 @@ public static class PartiesEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet("/api/v1/companies", (Func<HttpContext, CompanyService, ListCursorCodec, Task<IResult>>)ListCompaniesAsync)
             .RequirePermission("Parties.Companies.Read")
-            .EolentOperation(Module, "partiesCompaniesList", Tenancy.TenantScoped, "Company", "The companies of the current tenant: the active ones, or with filter[status]=deactivated or filter[status]=active,deactivated; q searches by name, registration number, tax number (with or without its country prefix) and e-mail; filter[duplicateTaxNumber]=true keeps the companies whose tax number another company has.")
+            .EolentOperation(Module, "partiesCompaniesList", Tenancy.TenantScoped, "Company", "The companies of the current tenant: the active ones, or with filter[status]=deactivated or filter[status]=active,deactivated; q searches by name, registration number, tax number (with or without its country prefix), further numbers and e-mail; filter[duplicateTaxNumber]=true keeps the companies whose tax number another company has.")
             .EolentList(CompanySpec)
             .Produces<CompanyListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/companies", (Func<HttpContext, CompanyService, Task<IResult>>)CreateCompanyAsync)
@@ -106,7 +110,7 @@ public static class PartiesEndpoints
             .Produces<CompanyResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/companies/{companyId}/erase", (Func<string, HttpContext, CompanyService, ErasureService, Task<IResult>>)EraseCompanyAsync)
             .RequirePermission("Parties.Erase")
-            .EolentOperation(Module, "partiesCompaniesErase", Tenancy.TenantScoped, "Company", "Erase a company for a data-protection request: its personal facts become placeholders, its addresses and legacy identifier are removed, the id stays. A company of kind naturalPerson is erased together with its person. Cannot be undone.")
+            .EolentOperation(Module, "partiesCompaniesErase", Tenancy.TenantScoped, "Company", "Erase a company for a data-protection request: its personal facts become placeholders, its addresses, further numbers and legacy identifier are removed, the id stays. A company of kind naturalPerson is erased together with its person. Cannot be undone.")
             .Idempotent()
             .RequiresIfMatch()
             .EmitsETag()
@@ -132,9 +136,78 @@ public static class PartiesEndpoints
             .RequiresIfMatch()
             .EmitsETag()
             .Produces<CompanyResponse>(StatusCodes.Status200OK);
+        MapNumbers(endpoints);
         PeopleEndpoints.Map(endpoints);
         MembershipEndpoints.Map(endpoints);
         return endpoints;
+    }
+
+    private static void MapNumbers(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost("/api/v1/companies/{companyId}/numbers", (Func<string, HttpContext, CompanyService, Task<IResult>>)CreateNumberAsync)
+            .RequirePermission("Parties.Companies.Update")
+            .EolentOperation(Module, "partiesCompanyNumbersCreate", Tenancy.TenantScoped, "Company", "Add a further registration number to a company (vat, tax, eori, lei, gln, dataBox or other). Answers with the company.")
+            .Idempotent()
+            .Accepts<CreateCompanyNumber>("application/json")
+            .RequiresIfMatch()
+            .EmitsETag()
+            .Produces<CompanyResponse>(StatusCodes.Status201Created);
+        endpoints.MapPatch("/api/v1/companies/{companyId}/numbers/{numberId}", (Func<string, string, HttpContext, CompanyService, Task<IResult>>)UpdateNumberAsync)
+            .RequirePermission("Parties.Companies.Update")
+            .EolentOperation(Module, "partiesCompanyNumbersUpdate", Tenancy.TenantScoped, "Company", "Change a further registration number (JSON Merge Patch). Answers with the company.")
+            .Accepts<CompanyNumberPatchBody>("application/merge-patch+json", "application/json")
+            .RequiresIfMatch()
+            .EmitsETag()
+            .Produces<CompanyResponse>(StatusCodes.Status200OK);
+        endpoints.MapDelete("/api/v1/companies/{companyId}/numbers/{numberId}", (Func<string, string, HttpContext, CompanyService, Task<IResult>>)DeleteNumberAsync)
+            .RequirePermission("Parties.Companies.Update")
+            .EolentOperation(Module, "partiesCompanyNumbersDelete", Tenancy.TenantScoped, "Company", "Remove a further registration number. Answers with the company.")
+            .RequiresIfMatch()
+            .EmitsETag()
+            .Produces<CompanyResponse>(StatusCodes.Status200OK);
+    }
+
+    /// <summary>The body of a change of a further number, for the OpenAPI description.</summary>
+    public sealed record CompanyNumberPatchBody(string? Type, string? Value, string? Country, string? Label);
+
+    private static async Task<IResult> CreateNumberAsync(string companyId, HttpContext context, CompanyService service)
+    {
+        var raw = await RequestBodies.ReadAsync(context).ConfigureAwait(false);
+        var (company, number) = await service.InSerializableAsync(async token =>
+        {
+            var loaded = await service.GetRequiredAsync(ParseId(companyId), token).ConfigureAwait(false);
+            context.Request.CheckIfMatch(loaded);
+            return (loaded, await service.AddNumberAsync(loaded, RequestBodies.Typed<CreateCompanyNumber>(context, raw), token).ConfigureAwait(false));
+        }, context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(company);
+        return Results.Created($"/api/v1/companies/{company.Id}/numbers/{number.Id}", Show(company));
+    }
+
+    private static async Task<IResult> UpdateNumberAsync(string companyId, string numberId, HttpContext context, CompanyService service)
+    {
+        var raw = await RequestBodies.ReadAsync(context).ConfigureAwait(false);
+        var company = await service.InSerializableAsync(async token =>
+        {
+            var loaded = await service.GetRequiredAsync(ParseId(companyId), token).ConfigureAwait(false);
+            context.Request.CheckIfMatch(loaded);
+            await service.UpdateNumberAsync(loaded, ParseId(numberId), MergePatch.Read(RequestBodies.Json(raw), CompanyNumberDraft.PatchNames), token).ConfigureAwait(false);
+            return loaded;
+        }, context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(company);
+        return Results.Ok(Show(company));
+    }
+
+    private static async Task<IResult> DeleteNumberAsync(string companyId, string numberId, HttpContext context, CompanyService service)
+    {
+        var company = await service.InSerializableAsync(async token =>
+        {
+            var loaded = await service.GetRequiredAsync(ParseId(companyId), token).ConfigureAwait(false);
+            context.Request.CheckIfMatch(loaded);
+            await service.RemoveNumberAsync(loaded, ParseId(numberId), token).ConfigureAwait(false);
+            return loaded;
+        }, context.RequestAborted).ConfigureAwait(false);
+        context.Response.SetETag(company);
+        return Results.Ok(Show(company));
     }
 
     /// <summary>The body of a company change, for the OpenAPI description: every property is optional and <c>null</c> clears it.</summary>
@@ -146,7 +219,8 @@ public static class PartiesEndpoints
     private static CompanyResponse Show(Company c) => new(
         c.Id, c.Name, c.Kind, c.RegistrationNumber, c.TaxNumber, c.Country, c.Email, c.Phone, c.Language, c.Note, c.Status, c.IsErased,
         [.. c.Addresses.OrderBy(static a => a.CreatedAt).ThenBy(static a => a.Id).Select(static a => new AddressResponse(a.Id, a.Type, a.Line1, a.Line2, a.City, a.PostalCode, a.Region, a.Country, a.IsPrimary))],
-        c.Version, c.CreatedAt, c.UpdatedAt, c.PersonId);
+        c.Version, c.CreatedAt, c.UpdatedAt, c.PersonId,
+        [.. c.Numbers.OrderBy(static n => n.CreatedAt).ThenBy(static n => n.Id).Select(static n => new CompanyNumberResponse(n.Id, n.Type, n.Value, n.Country, n.Label))]);
 
     private static async Task<T> ReadBodyAsync<T>(HttpContext context)
         => await context.Request.ReadFromJsonAsync<T>(context.RequestAborted).ConfigureAwait(false) ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);

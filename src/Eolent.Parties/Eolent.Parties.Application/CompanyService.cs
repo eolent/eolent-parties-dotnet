@@ -21,7 +21,7 @@ namespace Eolent.Parties.Application;
 /// <param name="Kind">The kind.</param>
 public sealed record CompanyEventData(Guid CompanyId, string Kind);
 
-/// <summary>The use cases of companies and their addresses (C1 to C4). A use case validates, changes the entity and commits through the unit of work; the Api layer only translates HTTP.</summary>
+/// <summary>The use cases of companies, their addresses and their further numbers (C1 to C4, C6 to C8). A use case validates, changes the entity and commits through the unit of work; the Api layer only translates HTTP.</summary>
 public sealed class CompanyService : ICompanyLookup
 {
     /// <summary>The event type of a new company.</summary>
@@ -252,6 +252,88 @@ public sealed class CompanyService : ICompanyLookup
         await TouchAsync(company, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Adds a further registration number (C8).</summary>
+    public async Task<CompanyNumber> AddNumberAsync(Company company, CreateCompanyNumber request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(company);
+        ArgumentNullException.ThrowIfNull(request);
+        RefuseErased(company);
+        var draft = CompanyNumberDraft.From(request);
+        new CompanyNumberDraftValidator().Validate(draft).ThrowIfInvalid();
+        var number = new CompanyNumber { Id = _ids.NewId(), CompanyId = company.Id, CreatedAt = _time.GetUtcNow() };
+        draft.ApplyTo(number);
+        await RefuseNumberAsync(company, number, cancellationToken).ConfigureAwait(false);
+        company.Numbers.Add(number);
+        _store.AddNumber(number);
+        await TouchAsync(company, cancellationToken).ConfigureAwait(false);
+        return number;
+    }
+
+    /// <summary>Changes a further number with a JSON Merge Patch (C8).</summary>
+    public async Task UpdateNumberAsync(Company company, Guid numberId, MergePatch patch, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(company);
+        ArgumentNullException.ThrowIfNull(patch);
+        RefuseErased(company);
+        var number = company.Numbers.SingleOrDefault(n => n.Id == numberId) ?? throw EolentException.NotFound();
+        patch.ThrowIfInvalid();
+        var draft = CompanyNumberDraft.From(number, patch);
+        new CompanyNumberDraftValidator().Validate(draft).ThrowIfInvalid();
+
+        // The checks run on a copy, so a refused change leaves the number as it was.
+        var candidate = new CompanyNumber { Id = number.Id, CompanyId = company.Id };
+        draft.ApplyTo(candidate);
+        if ((candidate.UniqueScope, candidate.ValueKey) != (number.UniqueScope, number.ValueKey))
+        {
+            await RefuseNumberAsync(company, candidate, cancellationToken).ConfigureAwait(false);
+        }
+
+        draft.ApplyTo(number);
+        await TouchAsync(company, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Removes a further number (C8).</summary>
+    public async Task RemoveNumberAsync(Company company, Guid numberId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(company);
+        RefuseErased(company);
+        var number = company.Numbers.SingleOrDefault(n => n.Id == numberId) ?? throw EolentException.NotFound();
+        company.Numbers.Remove(number);
+        _store.RemoveNumber(number);
+        await TouchAsync(company, cancellationToken).ConfigureAwait(false);
+    }
+
+    // C8: one number of a type and country per company, and a type, country and value once per tenant (not for "other"); a vat number is compared with every tax number (C6).
+    private async Task RefuseNumberAsync(Company company, CompanyNumber number, CancellationToken cancellationToken)
+    {
+        if (number.UniqueScope is not { } scope)
+        {
+            return;
+        }
+
+        if (company.Numbers.Any(n => n.Id != number.Id && n.UniqueScope == scope))
+        {
+            throw new EolentValidationException([new ValidationItem("Parties.Company.NumberTypeExists", "type")]);
+        }
+
+        var code = "Parties.Company.NumberExists";
+        var holder = await _store.FindByNumberAsync(scope, number.ValueKey, number.Id, cancellationToken).ConfigureAwait(false);
+        if (number.Type == CompanyNumberTypes.Vat)
+        {
+            holder ??= await _store.FindByVatKeyAsync(number.ValueKey, company.Id, cancellationToken).ConfigureAwait(false);
+            if (holder is null)
+            {
+                code = "Parties.Company.TaxNumberExists";
+                holder = await _store.FindByTaxKeyAsync(number.ValueKey, company.Id, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        if (holder is { } existing)
+        {
+            throw new EolentValidationException([new ValidationItem(code, "value", null, new Dictionary<string, object?> { ["existingId"] = existing })]);
+        }
+    }
+
     /// <summary>A page of the list.</summary>
     public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
         => _store.ListAsync(limit, after, includeDeactivated, cancellationToken, duplicateTaxNumber);
@@ -294,9 +376,11 @@ public sealed class CompanyService : ICompanyLookup
     {
         ArgumentNullException.ThrowIfNull(company);
         var addresses = company.Addresses.OrderBy(static a => a.CreatedAt).ThenBy(static a => a.Id).Select(static a => new AddressInfo(a.Id, a.Type, a.Line1, a.Line2, a.City, a.PostalCode, a.Region, a.Country, a.IsPrimary)).ToList();
+        var numbers = company.Numbers.OrderBy(static n => n.CreatedAt).ThenBy(static n => n.Id).Select(static n => new CompanyNumberInfo(n.Id, n.Type, n.Value, n.Country, n.Label)).ToList();
         return new CompanyInfo(
             company.Id, company.Name, company.Kind, company.RegistrationNumber, company.TaxNumber, company.Country, company.Email, company.Language, company.Status, company.IsErased,
-            addresses.FirstOrDefault(static a => a.IsPrimary), [.. addresses.Where(static a => !a.IsPrimary)]);
+            addresses.FirstOrDefault(static a => a.IsPrimary), [.. addresses.Where(static a => !a.IsPrimary)])
+        { Numbers = numbers };
     }
 
     // C4, C7: the caller may read people; the person exists, is active and is not erased, and no other company is linked to them.
@@ -334,6 +418,11 @@ public sealed class CompanyService : ICompanyLookup
         if (holder is null && company.Country is not null && company.TaxNumber is not null)
         {
             holder = await _store.FindByTaxNumberAsync(company.Country, company.TaxNumber, company.Id, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (holder is null && checkTaxKey)
+        {
+            holder = await _store.FindByVatKeyAsync(company.TaxKey!, company.Id, cancellationToken).ConfigureAwait(false);
         }
 
         if (holder is { } sameTax)

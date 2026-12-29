@@ -57,6 +57,7 @@ public sealed class PartiesModel : IModuleModel
             company.HasIndex(static c => new { c.TenantId, c.Name });
             company.HasIndex(static c => new { c.TenantId, c.Email });
             company.HasIndex(static c => new { c.TenantId, c.CreatedAt });
+            company.HasMany(static c => c.Numbers).WithOne().HasForeignKey(static n => new { n.TenantId, n.CompanyId }).HasPrincipalKey(static c => new { c.TenantId, c.Id }).OnDelete(DeleteBehavior.Cascade);
             company.HasMany(static c => c.Addresses).WithOne().HasForeignKey(static a => new { a.TenantId, a.CompanyId }).HasPrincipalKey(static c => new { c.TenantId, c.Id }).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -146,6 +147,25 @@ public sealed class PartiesModel : IModuleModel
             tombstone.Property(static t => t.KeyHash).HasMaxLength(100);
         });
 
+        modelBuilder.Entity<CompanyNumber>(number =>
+        {
+            number.ToTable("parties_company_number");
+            number.HasKey(static n => n.Id);
+            number.Property(static n => n.Id).ValueGeneratedNever();
+            number.Property(static n => n.Type).HasMaxLength(20).IsRequired();
+            number.Property(static n => n.Value).HasMaxLength(50).IsRequired();
+            number.Property(static n => n.ValueKey).HasMaxLength(52).IsRequired();
+            number.Property(static n => n.Country).HasMaxLength(2);
+            number.Property(static n => n.Label).HasMaxLength(100);
+            number.Property(static n => n.UniqueScope).HasMaxLength(23);
+
+            // A type, country and value once per tenant, and one number of a type and country per company; the scope is null for "other", which neither index then constrains (C8).
+            number.HasIndex(static n => new { n.TenantId, n.UniqueScope, n.ValueKey }).IsUnique();
+            number.HasIndex(static n => new { n.TenantId, n.CompanyId, n.UniqueScope }).IsUnique();
+            number.HasIndex(static n => new { n.TenantId, n.CompanyId });
+            number.HasIndex(static n => new { n.TenantId, n.ValueKey });
+        });
+
         modelBuilder.Entity<CompanyAddress>(address =>
         {
             address.ToTable("parties_company_address");
@@ -180,7 +200,8 @@ public sealed class EfCompanyStore : ICompanyStore
         _context = context;
     }
 
-    private IQueryable<Company> Companies => _context.Set<Company>().Include(static c => c.Addresses);
+    // Two collections are loaded with queries of their own, so their rows do not multiply.
+    private IQueryable<Company> Companies => _context.Set<Company>().Include(static c => c.Addresses).Include(static c => c.Numbers).AsSplitQuery();
 
     // C6: the companies whose comparison form another company of the tenant has.
     private IQueryable<Company> WithDuplicateTaxNumber(IQueryable<Company> items, bool only)
@@ -220,7 +241,8 @@ public sealed class EfCompanyStore : ICompanyStore
         if (text.Length > 0)
         {
 #pragma warning disable CA1304, CA1311, CA1862 // ToLower() is what EF translates to the database's lower(); the comparison overloads do not translate. Lower-casing both sides gives the same answer on every database.
-            query = query.Where(c => c.Name.ToLower().Contains(lower) || (number != null && (c.RegistrationNumber == number || c.TaxNumber == number || (c.TaxKey != null && taxKeys.Contains(c.TaxKey)))) || (email != null && c.Email != null && c.Email.Contains(email)));
+            query = query.Where(c => c.Name.ToLower().Contains(lower) || (number != null && (c.RegistrationNumber == number || c.TaxNumber == number || (c.TaxKey != null && taxKeys.Contains(c.TaxKey))
+                || c.Numbers.Any(n => n.Value == number || (n.Type == CompanyNumberTypes.Vat && taxKeys.Contains(n.ValueKey))))) || (email != null && c.Email != null && c.Email.Contains(email)));
 #pragma warning restore CA1304, CA1311, CA1862
         }
 
@@ -250,6 +272,31 @@ public sealed class EfCompanyStore : ICompanyStore
     /// <inheritdoc />
     public Task<bool> IsTaxClaimedAsync(string taxKey, Guid except, CancellationToken cancellationToken)
         => _context.Set<Company>().AsNoTracking().AnyAsync(c => c.TaxClaim == taxKey && c.Id != except, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<Guid?> FindByVatKeyAsync(string valueKey, Guid except, CancellationToken cancellationToken)
+        => await _context.Set<CompanyNumber>().AsNoTracking().Where(n => n.ValueKey == valueKey && n.Type == CompanyNumberTypes.Vat && n.CompanyId != except)
+            .OrderBy(static n => n.CreatedAt).ThenBy(static n => n.Id)
+            .Select(static n => (Guid?)n.CompanyId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<Guid?> FindByNumberAsync(string uniqueScope, string valueKey, Guid exceptNumberId, CancellationToken cancellationToken)
+        => await _context.Set<CompanyNumber>().AsNoTracking().Where(n => n.UniqueScope == uniqueScope && n.ValueKey == valueKey && n.Id != exceptNumberId)
+            .Select(static n => (Guid?)n.CompanyId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public void AddNumber(CompanyNumber number)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        _context.Set<CompanyNumber>().Add(number);
+    }
+
+    /// <inheritdoc />
+    public void RemoveNumber(CompanyNumber number)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        _context.Set<CompanyNumber>().Remove(number);
+    }
 
     /// <inheritdoc />
     public async Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken)

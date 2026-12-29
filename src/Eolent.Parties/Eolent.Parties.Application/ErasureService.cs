@@ -104,6 +104,12 @@ public sealed class ErasureService
                 _companies.RemoveAddress(address);
             }
 
+            foreach (var number in company.Numbers.ToList())
+            {
+                company.Numbers.Remove(number);
+                _companies.RemoveNumber(number);
+            }
+
             company.Status = PartyStatuses.Deactivated;
             company.ErasedAt = now;
             company.UpdatedAt = now;

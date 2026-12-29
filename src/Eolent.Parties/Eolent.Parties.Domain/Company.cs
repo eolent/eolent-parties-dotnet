@@ -79,6 +79,9 @@ public sealed class Company : ITenantScoped, IVersioned
     /// <summary>The addresses (C2).</summary>
     public List<CompanyAddress> Addresses { get; } = [];
 
+    /// <summary>The further numbers (C8).</summary>
+    public List<CompanyNumber> Numbers { get; } = [];
+
     /// <summary>Whether the company is erased.</summary>
     public bool IsErased => ErasedAt is not null;
 

@@ -41,6 +41,21 @@ public sealed class CompanyServiceTests
         public Task<bool> IsTaxClaimedAsync(string taxKey, Guid except, CancellationToken cancellationToken)
             => Task.FromResult(Rows.Any(r => r.TaxClaim == taxKey && r.Id != except));
 
+        public Task<Guid?> FindByVatKeyAsync(string valueKey, Guid except, CancellationToken cancellationToken)
+            => Task.FromResult(Rows.Where(r => r.Id != except && r.Numbers.Any(n => n.Type == CompanyNumberTypes.Vat && n.ValueKey == valueKey)).Select(static r => (Guid?)r.Id).FirstOrDefault());
+
+        public Task<Guid?> FindByNumberAsync(string uniqueScope, string valueKey, Guid exceptNumberId, CancellationToken cancellationToken)
+            => Task.FromResult(Rows.Where(r => r.Numbers.Any(n => n.Id != exceptNumberId && n.UniqueScope == uniqueScope && n.ValueKey == valueKey)).Select(static r => (Guid?)r.Id).FirstOrDefault());
+
+        public void AddNumber(CompanyNumber number)
+        {
+            // Tracked through the company's collection, as in the real store.
+        }
+
+        public void RemoveNumber(CompanyNumber number)
+        {
+        }
+
         public Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken)
             => Task.FromResult(Rows.FirstOrDefault(r => r.PersonId == personId && r.Id != except)?.Id);
 
@@ -494,6 +509,71 @@ public sealed class CompanyServiceTests
         people.Rows.Add(deactivated);
         var refused = await RefusedAsync(() => service.UpdateAsync(natural, Patch($$"""{ "personId": "{{deactivated.Id}}" }"""), CancellationToken.None));
         Assert.Equal("Parties.Company.PersonNotActive", Assert.Single(refused.Items).Code);
+    }
+
+    [Fact]
+    [Trait("requirement", "C8")]
+    public async Task A_company_has_further_numbers_one_per_type_and_country_and_any_number_of_others()
+    {
+        var (service, _, _, outbox) = Create();
+        var company = await service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity), CancellationToken.None);
+        var vat = await service.AddNumberAsync(company, new CreateCompanyNumber("vat", " sk 123-456 ", "sk"), CancellationToken.None);
+        Assert.Equal(("SK123456", "SK123456", "SK"), (vat.Value, vat.ValueKey, vat.Country));
+        await service.AddNumberAsync(company, new CreateCompanyNumber("vat", "123", "DE"), CancellationToken.None);
+        await service.AddNumberAsync(company, new CreateCompanyNumber("lei", "5299 00T8 BM49 AURSDO55"), CancellationToken.None);
+        await service.AddNumberAsync(company, new CreateCompanyNumber("other", "7", "CZ", "Licence"), CancellationToken.None);
+        await service.AddNumberAsync(company, new CreateCompanyNumber("other", "7", "CZ", "Licence"), CancellationToken.None);
+        Assert.Equal("Parties.Company.NumberTypeExists", Assert.Single((await RefusedAsync(() => service.AddNumberAsync(company, new CreateCompanyNumber("vat", "999", "SK"), CancellationToken.None))).Items).Code);
+        await RefusedAsync(() => service.AddNumberAsync(company, new CreateCompanyNumber("lei", "OTHERLEI"), CancellationToken.None));
+        Assert.Equal(5, company.Numbers.Count);
+        Assert.Equal(6, outbox.Types.Count(static t => t == "parties.company.updated") + 1);
+
+        await service.UpdateNumberAsync(company, vat.Id, Patch("""{ "value": "SK999" }""", [.. CompanyNumberDraft.PatchNames]), CancellationToken.None);
+        Assert.Equal("SK999", vat.Value);
+        await RefusedAsync(() => service.UpdateNumberAsync(company, vat.Id, Patch("""{ "country": "DE" }""", [.. CompanyNumberDraft.PatchNames]), CancellationToken.None));
+        Assert.Equal("SK", vat.Country);
+        await service.RemoveNumberAsync(company, vat.Id, CancellationToken.None);
+        Assert.Equal(4, (await service.GetAsync(company.Id, CancellationToken.None))!.Numbers.Count);
+        await Assert.ThrowsAsync<EolentException>(() => service.RemoveNumberAsync(company, vat.Id, CancellationToken.None));
+    }
+
+    [Theory]
+    [Trait("requirement", "C8")]
+    [InlineData("iban", "1", "CZ", null)]
+    [InlineData("tax", "", "CZ", null)]
+    [InlineData("tax", "1", null, null)]
+    [InlineData("tax", "1", "CZE", null)]
+    [InlineData("lei", "1", "CZ", null)]
+    [InlineData("eori", "1", "CZ", "a label")]
+    public async Task A_further_number_has_a_known_type_a_value_and_a_country_where_one_issues_it_and_a_label_only_for_other(string type, string value, string? country, string? label)
+    {
+        var (service, _, _, _) = Create();
+        var company = await service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity), CancellationToken.None);
+        await RefusedAsync(() => service.AddNumberAsync(company, new CreateCompanyNumber(type, value, country, label), CancellationToken.None));
+        Assert.Empty(company.Numbers);
+    }
+
+    [Fact]
+    [Trait("requirement", "C8")]
+    [Trait("requirement", "C6")]
+    public async Task A_type_country_and_value_is_once_per_tenant_and_a_vat_number_is_compared_with_every_tax_number()
+    {
+        var (service, _, _, _) = Create();
+        var one = await service.CreateAsync(new CreateCompany("One", CompanyKinds.LegalEntity, null, "12345678", "CZ"), CancellationToken.None);
+        var two = await service.CreateAsync(new CreateCompany("Two", CompanyKinds.LegalEntity), CancellationToken.None);
+        await service.AddNumberAsync(one, new CreateCompanyNumber("eori", "E1", "CZ"), CancellationToken.None);
+        await service.AddNumberAsync(one, new CreateCompanyNumber("vat", "55", "SK"), CancellationToken.None);
+        async Task<(string, object?)> RefusalAsync(Func<Task> action)
+        {
+            var item = Assert.Single((await RefusedAsync(action)).Items);
+            return (item.Code, item.Arguments!["existingId"]);
+        }
+
+        Assert.Equal(("Parties.Company.NumberExists", one.Id), await RefusalAsync(() => service.AddNumberAsync(two, new CreateCompanyNumber("eori", "E1", "CZ"), CancellationToken.None)));
+        await service.AddNumberAsync(two, new CreateCompanyNumber("eori", "E1", "SK"), CancellationToken.None);
+        Assert.Equal(("Parties.Company.TaxNumberExists", one.Id), await RefusalAsync(() => service.AddNumberAsync(two, new CreateCompanyNumber("vat", "CZ12345678", "DE"), CancellationToken.None)));
+        Assert.Equal(("Parties.Company.NumberExists", one.Id), await RefusalAsync(() => service.AddNumberAsync(two, new CreateCompanyNumber("vat", "SK55", "SK"), CancellationToken.None)));
+        Assert.Equal(("Parties.Company.TaxNumberExists", one.Id), await RefusalAsync(() => service.CreateAsync(new CreateCompany("Three", CompanyKinds.LegalEntity, null, "SK55", "SK"), CancellationToken.None)));
     }
 
     [Fact]

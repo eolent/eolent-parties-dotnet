@@ -19,10 +19,10 @@ public sealed record CompanyPage(IReadOnlyList<Company> Items, bool HasMore);
 /// <summary>The persistence the use cases need. The Infrastructure layer implements it; the application layer knows nothing of the database.</summary>
 public interface ICompanyStore
 {
-    /// <summary>One tracked company of the current tenant with its addresses, or null.</summary>
+    /// <summary>One tracked company of the current tenant with its addresses and further numbers, or null.</summary>
     Task<Company?> GetAsync(Guid id, CancellationToken cancellationToken);
 
-    /// <summary>The companies with these ids, with their addresses.</summary>
+    /// <summary>The companies with these ids, with their addresses and further numbers.</summary>
     Task<IReadOnlyList<Company>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     /// <summary>
@@ -43,6 +43,12 @@ public interface ICompanyStore
     /// <summary>Whether another company of the current tenant holds the number with this comparison form (C6).</summary>
     Task<bool> IsTaxClaimedAsync(string taxKey, Guid except, CancellationToken cancellationToken);
 
+    /// <summary>The id of another company of the current tenant with a further number of type <c>vat</c> whose comparison form this is, or null (C6, C8).</summary>
+    Task<Guid?> FindByVatKeyAsync(string valueKey, Guid except, CancellationToken cancellationToken);
+
+    /// <summary>The id of the company of the current tenant that has another further number with this scope (type and country) and comparison form, or null (C8).</summary>
+    Task<Guid?> FindByNumberAsync(string uniqueScope, string valueKey, Guid exceptNumberId, CancellationToken cancellationToken);
+
     /// <summary>The id of another company of the current tenant linked to this person, or null (C4).</summary>
     Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken);
 
@@ -61,4 +67,10 @@ public interface ICompanyStore
 
     /// <summary>Stops the address from existing; the unit of work saves it.</summary>
     void RemoveAddress(CompanyAddress address);
+
+    /// <summary>Starts tracking a new further number; the unit of work saves it.</summary>
+    void AddNumber(CompanyNumber number);
+
+    /// <summary>Stops the further number from existing; the unit of work saves it.</summary>
+    void RemoveNumber(CompanyNumber number);
 }

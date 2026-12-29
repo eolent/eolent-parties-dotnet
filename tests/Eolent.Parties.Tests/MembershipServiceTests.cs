@@ -170,6 +170,18 @@ public sealed class MembershipServiceTests
 
         public Task<bool> IsTaxClaimedAsync(string taxKey, Guid except, CancellationToken cancellationToken) => Task.FromResult(false);
 
+        public Task<Guid?> FindByVatKeyAsync(string valueKey, Guid except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
+
+        public Task<Guid?> FindByNumberAsync(string uniqueScope, string valueKey, Guid exceptNumberId, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
+
+        public void AddNumber(CompanyNumber number)
+        {
+        }
+
+        public void RemoveNumber(CompanyNumber number)
+        {
+        }
+
         public Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
 
         public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => Task.FromResult(new CompanyPage([], false));
