@@ -102,6 +102,7 @@ public sealed class HttpTests : IDisposable
 
     [Fact]
     [Trait("requirement", "X1")]
+    [Trait("requirement", "C9")]
     public async Task Every_change_reads_a_partial_application_json_body_as_a_merge_patch()
     {
         // The OpenAPI description lists no required property for a PATCH body in either content type: each endpoint keeps what the body leaves out.
@@ -123,6 +124,7 @@ public sealed class HttpTests : IDisposable
         var addressId = (await PartiesHost.ReadAsync(added)).GetProperty("addresses")[0].GetProperty("id").GetString();
         var (withAddress, _) = await PatchAsync($"/api/v1/companies/{companyId}/addresses/{addressId}", new { city = "Praha" }, added.Headers.ETag!.Tag);
         var address = withAddress.GetProperty("addresses")[0];
+        Assert.Equal(addressId, address.GetProperty("id").GetString()); // An edit keeps the address and its identifier (C9).
         Assert.Equal("Praha", address.GetProperty("city").GetString());
         Assert.Equal("Main 1", address.GetProperty("line1").GetString());
 
