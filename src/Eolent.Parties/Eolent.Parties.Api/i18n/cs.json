@@ -1,6 +1,6 @@
 {
   "Parties.Company.RegistrationNumberExists.Detail": "Firma s tímto identifikačním číslem už v dané zemi existuje: {existingId}.",
-  "Parties.Company.TaxNumberExists.Detail": "Firma s tímto daňovým číslem už v dané zemi existuje: {existingId}.",
+  "Parties.Company.TaxNumberExists.Detail": "Firma s tímto daňovým číslem už existuje: {existingId}.",
   "Parties.Company.Erased.Detail": "Firma byla vymazána a nelze ji vrátit zpět.",
   "Parties.Company.PersonNotFound.Detail": "Osoba neexistuje nebo byla vymazána.",
   "Parties.Company.PersonAlreadyLinked.Detail": "Osoba je už propojena s jinou firmou: {existingId}.",
@@ -26,7 +26,7 @@
   "Parties.Legacy.Erased.Detail": "Záznam s tímto původním identifikátorem byl vymazán a znovu se nenačítá.",
   "Parties.Request.Conflict.Detail": "Jiný požadavek změnil stejná data ve stejnou chvíli; zopakujte požadavek.",
   "Parties.Company.RegistrationNumberRaced.Detail": "Jiný požadavek právě vytvořil firmu s tímto identifikačním číslem v dané zemi.",
-  "Parties.Company.TaxNumberRaced.Detail": "Jiný požadavek právě vytvořil firmu s tímto daňovým číslem v dané zemi.",
+  "Parties.Company.TaxNumberRaced.Detail": "Jiný požadavek právě vytvořil firmu s tímto daňovým číslem.",
   "Parties.Company.PersonLinkRaced.Detail": "Jiný požadavek právě propojil tuto osobu s firmou.",
   "Parties.Person.EmailRaced.Detail": "Jiný požadavek právě vytvořil osobu s touto e-mailovou adresou.",
   "Parties.RelationshipName.CodeRaced.Detail": "Jiný požadavek právě vytvořil název vztahu s tímto kódem."

@@ -31,6 +31,12 @@ public sealed class Company : ITenantScoped, IVersioned
     /// <summary>The tax (VAT) number, stored like the registration number.</summary>
     public string? TaxNumber { get; set; }
 
+    /// <summary>The comparison form of <see cref="TaxNumber"/> (<see cref="PartyText.TaxKey"/>, PRD C6). Internal: not in the API, the lookups or the events.</summary>
+    public string? TaxKey { get; set; }
+
+    /// <summary>Equal to <see cref="TaxKey"/> on the company that holds the number, null on a duplicate that existed before C6. A unique index over it keeps one holder per tenant. Internal.</summary>
+    public string? TaxClaim { get; set; }
+
     /// <summary>The country, ISO 3166-1 alpha-2, upper case. Required when a number is given: a number is unique per country.</summary>
     public string? Country { get; set; }
 

@@ -1,6 +1,6 @@
 {
   "Parties.Company.RegistrationNumberExists.Detail": "Já existe uma empresa com este número de registro neste país: {existingId}.",
-  "Parties.Company.TaxNumberExists.Detail": "Já existe uma empresa com este número fiscal neste país: {existingId}.",
+  "Parties.Company.TaxNumberExists.Detail": "Já existe uma empresa com este número fiscal: {existingId}.",
   "Parties.Company.Erased.Detail": "A empresa foi apagada e não pode ser restaurada.",
   "Parties.Company.PersonNotFound.Detail": "A pessoa não existe ou foi apagada.",
   "Parties.Company.PersonAlreadyLinked.Detail": "A pessoa já está vinculada a outra empresa: {existingId}.",
@@ -26,7 +26,7 @@
   "Parties.Legacy.Erased.Detail": "Um registro com este identificador legado foi apagado e não é carregado novamente.",
   "Parties.Request.Conflict.Detail": "Outra requisição alterou os mesmos dados no mesmo momento; repita a requisição.",
   "Parties.Company.RegistrationNumberRaced.Detail": "Outra requisição acabou de criar uma empresa com este número de registro neste país.",
-  "Parties.Company.TaxNumberRaced.Detail": "Outra requisição acabou de criar uma empresa com este número fiscal neste país.",
+  "Parties.Company.TaxNumberRaced.Detail": "Outra requisição acabou de criar uma empresa com este número fiscal.",
   "Parties.Company.PersonLinkRaced.Detail": "Outra requisição acabou de vincular esta pessoa a uma empresa.",
   "Parties.Person.EmailRaced.Detail": "Outra requisição acabou de criar uma pessoa com este endereço de e-mail.",
   "Parties.RelationshipName.CodeRaced.Detail": "Outra requisição acabou de criar um nome de relação com este código."

@@ -117,6 +117,8 @@
         "name",
         "registrationNumber",
         "taxNumber",
+        "taxKey",
+        "taxClaim",
         "email",
         "phone",
         "note"
@@ -188,7 +190,7 @@
       "operationId": "partiesCompaniesList",
       "method": "GET",
       "path": "/api/v1/companies",
-      "description": "The companies of the current tenant: the active ones, or with filter[status]=deactivated or filter[status]=active,deactivated; q searches by name, registration number, tax number and e-mail.",
+      "description": "The companies of the current tenant: the active ones, or with filter[status]=deactivated or filter[status]=active,deactivated; q searches by name, registration number, tax number (with or without its country prefix) and e-mail; filter[duplicateTaxNumber]=true keeps the companies whose tax number another company has.",
       "permission": "Parties.Companies.Read",
       "tenancy": "tenantScoped",
       "entity": "Company"

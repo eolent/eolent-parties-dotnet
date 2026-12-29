@@ -91,6 +91,7 @@ public sealed class CompanyDraft
         company.RegistrationNumber = PartyText.Number(RegistrationNumber);
         company.TaxNumber = PartyText.Number(TaxNumber);
         company.Country = PartyText.Clean(Country)?.ToUpperInvariant();
+        company.TaxKey = PartyText.TaxKey(company.Country, company.TaxNumber);
         company.Email = PartyText.Email(Email);
         company.Phone = PartyText.Clean(Phone);
         company.Language = PartyText.Clean(Language);

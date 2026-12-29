@@ -97,6 +97,7 @@ public sealed class ErasureService
             await TombstoneAsync(LegacyEntityTypes.Company, company.LegacyId, now, cancellationToken).ConfigureAwait(false);
             company.Name = "Erased company " + Short(company.Id);
             (company.RegistrationNumber, company.TaxNumber, company.Email, company.Phone, company.Language, company.Note, company.LegacyId) = (null, null, null, null, null, null, null);
+            (company.TaxKey, company.TaxClaim) = (null, null);
             foreach (var address in company.Addresses.ToList())
             {
                 company.Addresses.Remove(address);

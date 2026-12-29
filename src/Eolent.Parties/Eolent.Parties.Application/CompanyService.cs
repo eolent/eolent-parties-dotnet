@@ -85,7 +85,8 @@ public sealed class CompanyService : ICompanyLookup
         var now = _time.GetUtcNow();
         var company = new Company { Id = fixedId ?? _ids.NewId(), CreatedAt = now, UpdatedAt = now };
         draft.ApplyTo(company);
-        await RefuseDuplicatesAsync(company, cancellationToken).ConfigureAwait(false);
+        await RefuseDuplicatesAsync(company, company.TaxKey is not null, cancellationToken).ConfigureAwait(false);
+        company.TaxClaim = company.TaxKey;
         _store.Add(company);
         Publish(Created, company);
         await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -123,12 +124,22 @@ public sealed class CompanyService : ICompanyLookup
             await CheckPersonLinkAsync(candidate, linked, cancellationToken).ConfigureAwait(false);
         }
 
+        // C6 checks a change of the number or the country. The holder of a number may rewrite it in another spelling of the same comparison form, whatever duplicates it still has.
+        var checkTaxKey = (candidate.TaxNumber, candidate.Country) != (company.TaxNumber, company.Country) && candidate.TaxKey is not null && candidate.TaxKey != company.TaxClaim;
         if ((candidate.RegistrationNumber, candidate.TaxNumber, candidate.Country) != (company.RegistrationNumber, company.TaxNumber, company.Country))
         {
-            await RefuseDuplicatesAsync(candidate, cancellationToken).ConfigureAwait(false);
+            await RefuseDuplicatesAsync(candidate, checkTaxKey, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Who holds the number after this save: a number that passed the check is claimed; a duplicate from before C6 claims its number only when the holder has given it up.
+        var claim = candidate.TaxKey;
+        if (claim is not null && claim != company.TaxClaim && !checkTaxKey && await _store.IsTaxClaimedAsync(claim, company.Id, cancellationToken).ConfigureAwait(false))
+        {
+            claim = null;
         }
 
         draft.ApplyTo(company);
+        company.TaxClaim = claim;
 
         company.UpdatedAt = _time.GetUtcNow();
         Publish(Updated, company);
@@ -234,15 +245,15 @@ public sealed class CompanyService : ICompanyLookup
     }
 
     /// <summary>A page of the list.</summary>
-    public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken)
-        => _store.ListAsync(limit, after, includeDeactivated, cancellationToken);
+    public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
+        => _store.ListAsync(limit, after, includeDeactivated, cancellationToken, duplicateTaxNumber);
 
     /// <summary>The companies found by a text, for the list operation (the lookup returns the facts other modules may keep instead).</summary>
-    public Task<IReadOnlyList<Company>> SearchCompaniesAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken)
-        => _store.SearchAsync(text, limit, includeDeactivated, cancellationToken);
+    public Task<IReadOnlyList<Company>> SearchCompaniesAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
+        => _store.SearchAsync(text, limit, includeDeactivated, cancellationToken, duplicateTaxNumber);
 
     /// <summary>How many companies the current tenant has.</summary>
-    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken) => _store.CountAsync(includeDeactivated, cancellationToken);
+    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => _store.CountAsync(includeDeactivated, cancellationToken, duplicateTaxNumber);
 
     /// <inheritdoc />
     public async Task<CompanyInfo?> GetAsync(Guid id, CancellationToken cancellationToken)
@@ -300,7 +311,8 @@ public sealed class CompanyService : ICompanyLookup
         }
     }
 
-    private async Task RefuseDuplicatesAsync(Company company, CancellationToken cancellationToken)
+    // C3 (the number as written, per country) and, when asked, C6 (the comparison form, across countries): one item for the tax number, naming the company that holds it.
+    private async Task RefuseDuplicatesAsync(Company company, bool checkTaxKey, CancellationToken cancellationToken)
     {
         var items = new List<ValidationItem>();
         if (company.Country is not null && company.RegistrationNumber is not null
@@ -309,8 +321,13 @@ public sealed class CompanyService : ICompanyLookup
             items.Add(new ValidationItem("Parties.Company.RegistrationNumberExists", "registrationNumber", null, new Dictionary<string, object?> { ["existingId"] = sameRegistration }));
         }
 
-        if (company.Country is not null && company.TaxNumber is not null
-            && await _store.FindByTaxNumberAsync(company.Country, company.TaxNumber, company.Id, cancellationToken).ConfigureAwait(false) is { } sameTax)
+        var holder = checkTaxKey ? await _store.FindByTaxKeyAsync(company.TaxKey!, company.Id, cancellationToken).ConfigureAwait(false) : null;
+        if (holder is null && company.Country is not null && company.TaxNumber is not null)
+        {
+            holder = await _store.FindByTaxNumberAsync(company.Country, company.TaxNumber, company.Id, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (holder is { } sameTax)
         {
             items.Add(new ValidationItem("Parties.Company.TaxNumberExists", "taxNumber", null, new Dictionary<string, object?> { ["existingId"] = sameTax }));
         }

@@ -26,10 +26,10 @@ public interface ICompanyStore
     Task<IReadOnlyList<Company>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The companies whose name contains the text, or whose normalised registration number or tax number equals it, or whose e-mail contains it; at most <paramref name="limit"/>, with their addresses.
+    /// The companies whose name contains the text, or whose normalised registration number or tax number equals it (a tax number with or without its prefix, C6), or whose e-mail contains it; at most <paramref name="limit"/>, with their addresses.
     /// Erased companies never match; deactivated ones only with <paramref name="includeDeactivated"/>.
     /// </summary>
-    Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false);
 
     /// <summary>The id of another company of the current tenant with this registration number in this country, or null (C3).</summary>
     Task<Guid?> FindByRegistrationNumberAsync(string country, string number, Guid? except, CancellationToken cancellationToken);
@@ -37,14 +37,21 @@ public interface ICompanyStore
     /// <summary>The id of another company of the current tenant with this tax number in this country, or null (C3).</summary>
     Task<Guid?> FindByTaxNumberAsync(string country, string number, Guid? except, CancellationToken cancellationToken);
 
+    /// <summary>The id of another company of the current tenant whose tax number has this comparison form, or null (C6): the one that holds the number when there is one, otherwise the oldest.</summary>
+    Task<Guid?> FindByTaxKeyAsync(string taxKey, Guid? except, CancellationToken cancellationToken);
+
+    /// <summary>Whether another company of the current tenant holds the number with this comparison form (C6).</summary>
+    Task<bool> IsTaxClaimedAsync(string taxKey, Guid except, CancellationToken cancellationToken);
+
     /// <summary>The id of another company of the current tenant linked to this person, or null (C4).</summary>
     Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken);
 
-    /// <summary>A page of the current tenant's companies, newest first, after <paramref name="after"/> when given. Deactivated companies only with <paramref name="includeDeactivated"/>.</summary>
-    Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken);
+    /// <summary>A page of the current tenant's companies, newest first, after <paramref name="after"/> when given. Deactivated companies only with <paramref name="includeDeactivated"/>.
+    /// With <paramref name="duplicateTaxNumber"/>, only those whose tax number has the comparison form of another company's (C6).</summary>
+    Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false);
 
     /// <summary>How many companies the current tenant has: the total of a list that was asked for it.</summary>
-    Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken);
+    Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false);
 
     /// <summary>Starts tracking a new company; the unit of work saves it.</summary>
     void Add(Company company);

@@ -26,6 +26,8 @@ public sealed class PartiesModel : IModuleModel
             company.Property(static c => c.Name).HasMaxLength(CompanyDraftValidator.NameLength).IsRequired();
             company.Property(static c => c.RegistrationNumber).HasMaxLength(50);
             company.Property(static c => c.TaxNumber).HasMaxLength(50);
+            company.Property(static c => c.TaxKey).HasMaxLength(52);
+            company.Property(static c => c.TaxClaim).HasMaxLength(52);
             company.Property(static c => c.Country).HasMaxLength(2);
             company.Property(static c => c.Email).HasMaxLength(320);
             company.Property(static c => c.Phone).HasMaxLength(50);
@@ -44,6 +46,10 @@ public sealed class PartiesModel : IModuleModel
             company.HasIndex(static c => new { c.TenantId, c.Country, c.RegistrationNumber }).IsUnique();
             company.HasIndex(static c => new { c.TenantId, c.Country, c.TaxNumber }).IsUnique();
             company.HasIndex(static c => new { c.TenantId, c.LegacyId }).IsUnique();
+
+            // One holder of a tax number per tenant, however the number is written (C6). Duplicates from before the rule have no claim; the check before a save reads TaxKey.
+            company.HasIndex(static c => new { c.TenantId, c.TaxClaim }).IsUnique();
+            company.HasIndex(static c => new { c.TenantId, c.TaxKey });
 
             // A person is linked to at most one company record (C4).
             company.HasIndex(static c => new { c.TenantId, c.PersonId }).IsUnique();
@@ -176,6 +182,10 @@ public sealed class EfCompanyStore : ICompanyStore
 
     private IQueryable<Company> Companies => _context.Set<Company>().Include(static c => c.Addresses);
 
+    // C6: the companies whose comparison form another company of the tenant has.
+    private IQueryable<Company> WithDuplicateTaxNumber(IQueryable<Company> items, bool only)
+        => only ? items.Where(c => c.TaxKey != null && _context.Set<Company>().Any(o => o.TaxKey == c.TaxKey && o.Id != c.Id)) : items;
+
     /// <inheritdoc />
     public Task<Company?> GetAsync(Guid id, CancellationToken cancellationToken)
         => Companies.SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
@@ -189,7 +199,7 @@ public sealed class EfCompanyStore : ICompanyStore
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (string.IsNullOrWhiteSpace(text))
@@ -200,7 +210,8 @@ public sealed class EfCompanyStore : ICompanyStore
         var number = PartyText.Number(text);
         var email = PartyText.Email(text);
         var lower = text.ToLowerInvariant();
-        var query = Companies.AsNoTracking().Where(static c => c.ErasedAt == null);
+        var taxKeys = number is null ? [] : PartyText.TaxSearchKeys(number).ToList();
+        var query = WithDuplicateTaxNumber(Companies.AsNoTracking().Where(static c => c.ErasedAt == null), duplicateTaxNumber);
         if (!includeDeactivated)
         {
             query = query.Where(static c => c.Status == PartyStatuses.Active);
@@ -209,7 +220,7 @@ public sealed class EfCompanyStore : ICompanyStore
         if (text.Length > 0)
         {
 #pragma warning disable CA1304, CA1311, CA1862 // ToLower() is what EF translates to the database's lower(); the comparison overloads do not translate. Lower-casing both sides gives the same answer on every database.
-            query = query.Where(c => c.Name.ToLower().Contains(lower) || (number != null && (c.RegistrationNumber == number || c.TaxNumber == number)) || (email != null && c.Email != null && c.Email.Contains(email)));
+            query = query.Where(c => c.Name.ToLower().Contains(lower) || (number != null && (c.RegistrationNumber == number || c.TaxNumber == number || (c.TaxKey != null && taxKeys.Contains(c.TaxKey)))) || (email != null && c.Email != null && c.Email.Contains(email)));
 #pragma warning restore CA1304, CA1311, CA1862
         }
 
@@ -231,14 +242,24 @@ public sealed class EfCompanyStore : ICompanyStore
     }
 
     /// <inheritdoc />
+    public async Task<Guid?> FindByTaxKeyAsync(string taxKey, Guid? except, CancellationToken cancellationToken)
+        => await _context.Set<Company>().AsNoTracking().Where(c => c.TaxKey == taxKey && c.Id != except)
+            .OrderBy(static c => c.TaxClaim == null).ThenBy(static c => c.CreatedAt).ThenBy(static c => c.Id)
+            .Select(static c => (Guid?)c.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public Task<bool> IsTaxClaimedAsync(string taxKey, Guid except, CancellationToken cancellationToken)
+        => _context.Set<Company>().AsNoTracking().AnyAsync(c => c.TaxClaim == taxKey && c.Id != except, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken)
         => await _context.Set<Company>().AsNoTracking().Where(c => c.PersonId == personId && c.Id != except).Select(static c => (Guid?)c.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken)
+    public async Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
     {
         // Keyset paging: stable under inserts, no offset to skip. The id breaks ties between items of the same instant.
-        IQueryable<Company> items = Companies.AsNoTracking();
+        var items = WithDuplicateTaxNumber(Companies.AsNoTracking(), duplicateTaxNumber);
         if (!includeDeactivated)
         {
             items = items.Where(static c => c.Status == PartyStatuses.Active);
@@ -257,8 +278,11 @@ public sealed class EfCompanyStore : ICompanyStore
     }
 
     /// <inheritdoc />
-    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken)
-        => includeDeactivated ? _context.Set<Company>().CountAsync(cancellationToken) : _context.Set<Company>().CountAsync(static c => c.Status == PartyStatuses.Active, cancellationToken);
+    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
+    {
+        var items = WithDuplicateTaxNumber(_context.Set<Company>(), duplicateTaxNumber);
+        return includeDeactivated ? items.CountAsync(cancellationToken) : items.CountAsync(static c => c.Status == PartyStatuses.Active, cancellationToken);
+    }
 
     /// <inheritdoc />
     public void Add(Company company)

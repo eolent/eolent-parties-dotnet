@@ -471,6 +471,14 @@ public abstract class PartiesDataContract
 
         Assert.Equal("Parties.Company.RegistrationNumberRaced", await CodeAsync(db => db.Add(NewCompany("Two", "12345678", null, "CZ"))));
         Assert.Equal("Parties.Company.TaxNumberRaced", await CodeAsync(db => db.Add(NewCompany("Three", null, "CZ12345678", "CZ"))));
+        Assert.Equal("Parties.Company.TaxNumberRaced", await CodeAsync(db =>
+        {
+            var claimed = NewCompany("Four");
+            claimed.TaxClaim = "DE1";
+            var same = NewCompany("Five");
+            same.TaxClaim = "DE1";
+            db.AddRange(claimed, same);
+        }));
         Assert.Equal("Parties.Person.EmailRaced", await CodeAsync(db => db.Add(NewPerson("Eva", "Svoboda", "jan@example.com"))));
         Assert.Equal("Parties.RelationshipName.CodeRaced", await CodeAsync(db => db.Add(new RelationshipName { Id = Guid.CreateVersion7(), Code = "owner", CreatedAt = now, UpdatedAt = now })));
     }
@@ -560,6 +568,111 @@ public abstract class PartiesDataContract
             $"unexpected: {r}"));
         await using var check = Context(database);
         Assert.Equal(1, await check.Set<Company>().CountAsync());
+    }
+
+    private static CompanyService Companies(PartiesContext db) => new(new EfCompanyStore(db), RealUnit(db), new NewIds(), TimeProvider.System, new Quiet(), new EfPersonStore(db));
+
+    [Fact]
+    [Trait("requirement", "C6")]
+    [Trait("requirement", "X4")]
+    public async Task Companies_created_with_one_tax_number_at_once_with_and_without_the_prefix_answer_all_but_one_with_the_validation_error()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        await using (var init = Context(database))
+        {
+            await init.Database.EnsureCreatedAsync();
+        }
+
+        async Task<Exception?> TryAsync(string number, string country)
+        {
+            await using var db = Context(database);
+            try
+            {
+                await Companies(db).CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity, null, number, country), CancellationToken.None);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+
+        // The countries differ for two of them, so the index of C3 does not see those as equal: only the claim of the comparison form and the serialisable check do.
+        var results = await Task.WhenAll(TryAsync("12345678", "CZ"), TryAsync("CZ12345678", "CZ"), TryAsync("CZ12345678", "SK"), TryAsync("CZ12345678", "DE"));
+
+        Assert.Single(results, static r => r is null);
+        Assert.All(results.Where(static r => r is not null), r => Assert.True(
+            r is Eolent.Kernel.Errors.EolentValidationException v && v.Items.Any(i => i.Code == "Parties.Company.TaxNumberExists") || r is Eolent.Kernel.Errors.EolentUnavailableException,
+            $"unexpected: {r}"));
+        await using var check = Context(database);
+        Assert.Equal("CZ12345678", (await check.Set<Company>().SingleAsync()).TaxClaim);
+    }
+
+    [Fact]
+    [Trait("requirement", "C6")]
+    public async Task The_upgrade_fills_the_comparison_forms_over_existing_duplicates_and_the_oldest_holds_each()
+    {
+        var database = Guid.NewGuid().ToString();
+        var at = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        (string Country, string Number)[] numbers =
+        [
+            ("CZ", "12345678"), ("CZ", "CZ12345678"), ("SK", "CZ12345678"), ("GR", "123"), ("GR", "EL123"), ("GB", "GB999"), ("GB", "XI999"), ("GB", "999"),
+            ("ES", "ESX1234567R"), ("ES", "X1234567R"), ("NL", "NL123456789B01"), ("CZ", "SKABC"), ("CH", "123"), ("CZ", "CZ1"), ("CZ", "XI5"),
+        ];
+        Company[] rows = [.. numbers.Select((n, i) =>
+        {
+            var company = NewCompany("Company " + i, null, n.Number, n.Country);
+            company.CreatedAt = at.AddMinutes(i);
+            return company;
+        })];
+        using (AmbientTenantContext.Use(TenantA))
+        {
+            await using var db = Context(database);
+            db.AddRange(rows);
+            db.Add(NewCompany("No number"));
+            await db.SaveChangesAsync();
+        }
+
+        using (AmbientTenantContext.Use(TenantB))
+        {
+            await using var db = Context(database);
+            db.Add(NewCompany("Other tenant", null, "12345678", "CZ"));
+            await db.SaveChangesAsync();
+        }
+
+        using var _ = AmbientTenantContext.Use(TenantA);
+        await using (var db = Context(database))
+        {
+            // Repeating the upgrade changes nothing.
+            foreach (var statement in PartiesUpgrade.Statements.Concat(PartiesUpgrade.Statements))
+            {
+                await db.Database.ExecuteSqlRawAsync(statement);
+            }
+        }
+
+        await using var read = Context(database);
+        var stored = await read.Set<Company>().AsNoTracking().OrderBy(static c => c.CreatedAt).Where(static c => c.TaxNumber != null).ToListAsync();
+        Assert.Equal(numbers.Select(static n => n.Number), stored.Select(static c => c.TaxNumber));
+        Assert.Equal(numbers.Select(static n => PartyText.TaxKey(n.Country, n.Number)), stored.Select(static c => c.TaxKey));
+        foreach (var same in stored.GroupBy(static c => c.TaxKey))
+        {
+            Assert.Equal(same.Key, same.First().TaxClaim);
+            Assert.All(same.Skip(1), static c => Assert.Null(c.TaxClaim));
+        }
+
+        var store = new EfCompanyStore(read);
+        var holder = rows[0].Id;
+        Assert.Equal(holder, await store.FindByTaxKeyAsync("CZ12345678", null, CancellationToken.None));
+        Assert.True(await store.IsTaxClaimedAsync("CZ12345678", rows[1].Id, CancellationToken.None));
+
+        // The list filter and the search (with and without the prefix), over the database's own translation.
+        var duplicates = (await store.ListAsync(50, null, false, CancellationToken.None, true)).Items.Select(static c => c.Id).ToHashSet();
+        Assert.Equal(stored.GroupBy(static c => c.TaxKey).Where(static g => g.Count() > 1).SelectMany(static g => g).Select(static c => c.Id).ToHashSet(), duplicates);
+        Assert.Equal(duplicates.Count, await store.CountAsync(false, CancellationToken.None, true));
+        Assert.Equal(3, (await store.SearchAsync("CZ 12345678", 50, false, CancellationToken.None)).Count);
+        Assert.Equal(3, (await store.SearchAsync("12345678", 50, false, CancellationToken.None, true)).Count);
+        Assert.Equal(["Company 3", "Company 4"], (await store.SearchAsync("123", 50, false, CancellationToken.None)).Where(static c => c.Country == "GR").Select(static c => c.Name));
     }
 
     private sealed class SaveUnit(DbContext context) : Eolent.Kernel.Persistence.IUnitOfWork

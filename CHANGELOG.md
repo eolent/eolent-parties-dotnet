@@ -4,7 +4,29 @@ Every released version of the `Eolent.Parties*` packages, newest first. While th
 
 ## Unreleased
 
-**Upgrade:** no schema change, and the routes and the description (`openapi/parties.v1.json`) are unchanged. Audit entries written by earlier versions are not changed: the log is append-only, so they keep the values they recorded, also those of records that are erased.
+**Upgrade:** add a migration (`eolent migrations add UpgradeParties`) and put the module's data steps into it, after the new columns are added:
+
+```csharp
+foreach (var statement in Eolent.Parties.Infrastructure.PartiesUpgrade.Statements)
+{
+    migrationBuilder.Sql(statement);
+}
+```
+
+The migration adds:
+
+- two columns of `parties_company`, `TaxKey` and `TaxClaim`, with a unique index over the tenant and `TaxClaim` and an index over the tenant and `TaxKey` (PRD C6). The data step fills them; companies that share a number stay as they are, the oldest of them holds it.
+
+Audit entries written by earlier versions are not changed: the log is append-only, so they keep the values they recorded, also those of records that are erased.
+
+### Added
+
+- **One VAT number only once per tenant, however it is written** (PRD C6). Tax numbers are also compared in a form that always starts with a country's VAT prefix (`CZ12345678` and `12345678` of a Czech company are one number). A second company is refused with `Parties.Company.TaxNumberExists` and the first company's id, on a create and on a change of the number or the country; the number is stored and returned as typed. The search finds a tax number with and without its prefix, and `filter[duplicateTaxNumber]=true` on the company list shows the companies that share one from before.
+
+### Changed
+
+- The messages of `Parties.Company.TaxNumberExists` and `.TaxNumberRaced` no longer say "in this country".
+- **Breaking for an own `ICompanyStore`:** `FindByTaxKeyAsync` and `IsTaxClaimedAsync` are new, and `ListAsync`, `SearchAsync` and `CountAsync` take `duplicateTaxNumber`.
 
 ### Fixed
 

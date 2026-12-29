@@ -76,7 +76,7 @@ public sealed class AuditTests : IDisposable
         Assert.True(leaked.Count == 0, "The audit log holds: " + string.Join(", ", leaked));
 
         // The entry still says which property changed.
-        Assert.Subset(Redacted(entries, "Parties.Company", "create"), Paths("name", "registrationNumber", "taxNumber", "email", "phone", "note"));
+        Assert.Subset(Redacted(entries, "Parties.Company", "create"), Paths("name", "registrationNumber", "taxNumber", "taxKey", "taxClaim", "email", "phone", "note"));
         Assert.Subset(Redacted(entries, "Parties.Company", "update"), Paths("name", "registrationNumber", "taxNumber", "email", "phone", "note"));
         Assert.Subset(Redacted(entries, "Parties.CompanyAddress", "create"), Paths("line1", "line2", "city", "postalCode", "region"));
         Assert.Subset(Redacted(entries, "Parties.CompanyAddress", "update"), Paths("line1", "line2", "city", "postalCode", "region"));

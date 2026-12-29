@@ -8,6 +8,8 @@ A module of Eolent (ADR 0004 layout): companies (legal entities and real people 
 
 What is built is what has tests: every test names the PRD requirement it proves with `[Trait("requirement", "C1")]`, and CI runs the hub's `scripts/requirements-check.mjs`, which fails on a requirement with no test (the one exception, D4, is listed in the workflow with its reason).
 
+A tax number is compared by its comparison form (`PartyText.TaxKey`, C6): `Company.TaxKey` follows the number and the country, `TaxClaim` marks the one company that holds it. Data steps of an upgrade are the SQL of `PartiesUpgrade`, which the application puts into its migration; a new one is added there, portable to both databases, repeatable, and tested in the data contract.
+
 Decisions of the build (to confirm): the one-primary-address rule uses a nullable marker column in a unique index (portable on both databases, equivalent to the ERD's partial index); moving the primary flag takes two saves, old flag first, so an interrupted move leaves no primary rather than two; removing the primary address promotes the oldest remaining one; the list's `q` search is not paged.
 
 ## Layout

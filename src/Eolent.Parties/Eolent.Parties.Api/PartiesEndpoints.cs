@@ -57,7 +57,7 @@ public static class PartiesEndpoints
 
     private static readonly ListQuerySpec CompanySpec = new()
     {
-        Filterable = [new ListFilterSpec("status")],
+        Filterable = [new ListFilterSpec("status"), new ListFilterSpec("duplicateTaxNumber")],
         Sortable = ["createdAt"],
         DefaultSort = new ListSort("createdAt", Descending: true),
         Searchable = true,
@@ -69,7 +69,7 @@ public static class PartiesEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet("/api/v1/companies", (Func<HttpContext, CompanyService, ListCursorCodec, Task<IResult>>)ListCompaniesAsync)
             .RequirePermission("Parties.Companies.Read")
-            .EolentOperation(Module, "partiesCompaniesList", Tenancy.TenantScoped, "Company", "The companies of the current tenant: the active ones, or with filter[status]=deactivated or filter[status]=active,deactivated; q searches by name, registration number, tax number and e-mail.")
+            .EolentOperation(Module, "partiesCompaniesList", Tenancy.TenantScoped, "Company", "The companies of the current tenant: the active ones, or with filter[status]=deactivated or filter[status]=active,deactivated; q searches by name, registration number, tax number (with or without its country prefix) and e-mail; filter[duplicateTaxNumber]=true keeps the companies whose tax number another company has.")
             .EolentList(CompanySpec)
             .Produces<CompanyListResponse>(StatusCodes.Status200OK);
         endpoints.MapPost("/api/v1/companies", (Func<HttpContext, CompanyService, Task<IResult>>)CreateCompanyAsync)
@@ -275,9 +275,16 @@ public static class PartiesEndpoints
             throw new EolentValidationException([ValidationItem.InvalidParameter("filter[status]")]);
         }
 
+        var duplicates = request.Equal.TryGetValue("duplicateTaxNumber", out var flags) ? flags.Select(static v => Convert.ToString(v, CultureInfo.InvariantCulture)).ToList() : ["false"];
+        if (duplicates.Count != 1 || duplicates[0] is not ("true" or "false"))
+        {
+            throw new EolentValidationException([ValidationItem.InvalidParameter("filter[duplicateTaxNumber]")]);
+        }
+
+        var onlyDuplicates = duplicates[0] == "true";
         if (request.Search is { } text)
         {
-            var found = await service.SearchCompaniesAsync(text, request.Limit, includeDeactivated, context.RequestAborted).ConfigureAwait(false);
+            var found = await service.SearchCompaniesAsync(text, request.Limit, includeDeactivated, context.RequestAborted, onlyDuplicates).ConfigureAwait(false);
             return Results.Json(new CompanyListResponse([.. found.Select(Show)], null));
         }
 
@@ -294,8 +301,8 @@ public static class PartiesEndpoints
             after = new CompanyPosition(created, id);
         }
 
-        int? total = request.IncludeTotal ? await service.CountAsync(includeDeactivated, context.RequestAborted).ConfigureAwait(false) : null;
-        var page = await service.ListAsync(request.Limit, after, includeDeactivated, context.RequestAborted).ConfigureAwait(false);
+        int? total = request.IncludeTotal ? await service.CountAsync(includeDeactivated, context.RequestAborted, onlyDuplicates).ConfigureAwait(false) : null;
+        var page = await service.ListAsync(request.Limit, after, includeDeactivated, context.RequestAborted, onlyDuplicates).ConfigureAwait(false);
         string? next = null;
         if (page.HasMore)
         {

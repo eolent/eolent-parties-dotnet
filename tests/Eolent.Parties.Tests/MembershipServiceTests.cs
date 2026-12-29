@@ -160,17 +160,21 @@ public sealed class MembershipServiceTests
 
         public Task<IReadOnlyList<Company>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Company>>([]);
 
-        public Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Company>>([]);
+        public Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => Task.FromResult<IReadOnlyList<Company>>([]);
 
         public Task<Guid?> FindByRegistrationNumberAsync(string country, string number, Guid? except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
 
         public Task<Guid?> FindByTaxNumberAsync(string country, string number, Guid? except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
 
+        public Task<Guid?> FindByTaxKeyAsync(string taxKey, Guid? except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
+
+        public Task<bool> IsTaxClaimedAsync(string taxKey, Guid except, CancellationToken cancellationToken) => Task.FromResult(false);
+
         public Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
 
-        public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken) => Task.FromResult(new CompanyPage([], false));
+        public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => Task.FromResult(new CompanyPage([], false));
 
-        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken) => Task.FromResult(0);
+        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => Task.FromResult(0);
 
         public void Add(Company company) => Rows.Add(company);
 

@@ -45,7 +45,7 @@ public static class PartiesTransactions
         (string code, string path) = name switch
         {
             _ when name.Contains("RegistrationNumber", StringComparison.Ordinal) => ("Parties.Company.RegistrationNumberRaced", "registrationNumber"),
-            _ when name.Contains("TaxNumber", StringComparison.Ordinal) => ("Parties.Company.TaxNumberRaced", "taxNumber"),
+            _ when name.Contains("TaxNumber", StringComparison.Ordinal) || name.Contains("TaxClaim", StringComparison.Ordinal) => ("Parties.Company.TaxNumberRaced", "taxNumber"),
             _ when name.Contains("parties_company", StringComparison.Ordinal) && name.Contains("PersonId", StringComparison.Ordinal) => ("Parties.Company.PersonLinkRaced", "personId"),
             _ when name.Contains("parties_person", StringComparison.Ordinal) && name.Contains("Email", StringComparison.Ordinal) => ("Parties.Person.EmailRaced", "email"),
             _ when name.Contains("parties_relationship_name", StringComparison.Ordinal) && name.Contains("Code", StringComparison.Ordinal) => ("Parties.RelationshipName.CodeRaced", "code"),
