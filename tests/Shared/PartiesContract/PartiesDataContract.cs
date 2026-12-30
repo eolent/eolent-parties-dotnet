@@ -570,7 +570,8 @@ public abstract class PartiesDataContract
             }
         }
 
-        for (var round = 0; round < 5; round++)
+        // The create reads more than the end before it comes to the manager, so two requests started together rarely meet there: the end starts later in each round, until the two have met at every point.
+        for (var round = 0; round < 60; round++)
         {
             var acme = NewCompany($"Acme {round}");
             var boss = NewPerson("Boss", $"B{round}");
@@ -589,13 +590,17 @@ public abstract class PartiesDataContract
 
             var results = await Task.WhenAll(
                 // As the end operation runs it: read, change and commit in one serialisable transaction.
-                TryAsync(s => s.InSerializableAsync(
-                    async token =>
-                    {
-                        await s.EndAsync(await s.GetRequiredAsync(manager, token), new EndMembership(new DateOnly(2026, 6, 30)), token);
-                        return true;
-                    },
-                    CancellationToken.None)),
+                TryAsync(async s =>
+                {
+                    await Task.Delay(round);
+                    await s.InSerializableAsync(
+                        async token =>
+                        {
+                            await s.EndAsync(await s.GetRequiredAsync(manager, token), new EndMembership(new DateOnly(2026, 6, 30)), token);
+                            return true;
+                        },
+                        CancellationToken.None);
+                }),
                 TryAsync(s => s.CreateAsync(new CreateMembership(acme.Id, report.Id, role.Id, new DateOnly(2026, 1, 1), ReportsToMembershipId: manager), CancellationToken.None)));
 
             // One of the two does it and the other is refused by the rule, or told to try again; never both.
