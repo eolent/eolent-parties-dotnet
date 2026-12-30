@@ -223,7 +223,7 @@ internal static class MembershipEndpoints
             var body = RequestBodies.Json(raw);
             if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("texts", out var texts) || texts.ValueKind != JsonValueKind.Object)
             {
-                throw new EolentValidationException([ValidationItem.Invalid("texts")]);
+                throw new EolentValidationException([ValidationItem.Invalid("/texts")]);
             }
 
             var map = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -233,7 +233,7 @@ internal static class MembershipEndpoints
                 {
                     JsonValueKind.Null => null,
                     JsonValueKind.String => property.Value.GetString(),
-                    _ => throw new EolentValidationException([ValidationItem.Invalid("texts")]),
+                    _ => throw new EolentValidationException([ValidationItem.Invalid("/texts")]),
                 };
             }
 

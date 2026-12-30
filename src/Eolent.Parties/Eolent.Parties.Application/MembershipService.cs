@@ -96,19 +96,19 @@ public sealed class MembershipService : IMembershipLookup
         var company = await _companies.GetAsync(companyId, cancellationToken).ConfigureAwait(false);
         if (company is null || !company.IsActive)
         {
-            throw new EolentValidationException([new ValidationItem(company is null ? "Parties.Membership.CompanyNotFound" : "Parties.Membership.CompanyNotActive", "companyId")]);
+            throw new EolentValidationException([new ValidationItem(company is null ? "Parties.Membership.CompanyNotFound" : "Parties.Membership.CompanyNotActive", "/companyId")]);
         }
 
         var person = await _people.GetAsync(personId, cancellationToken).ConfigureAwait(false);
         if (person is null || !person.IsActive)
         {
-            throw new EolentValidationException([new ValidationItem(person is null ? "Parties.Membership.PersonNotFound" : "Parties.Membership.PersonNotActive", "personId")]);
+            throw new EolentValidationException([new ValidationItem(person is null ? "Parties.Membership.PersonNotFound" : "Parties.Membership.PersonNotActive", "/personId")]);
         }
 
         var name = await _names.GetAsync(nameId, cancellationToken).ConfigureAwait(false);
         if (name is null || !name.IsActive)
         {
-            throw new EolentValidationException([new ValidationItem(name is null ? "Parties.Membership.RelationshipNameNotFound" : "Parties.Membership.RelationshipNameNotActive", "relationshipNameId")]);
+            throw new EolentValidationException([new ValidationItem(name is null ? "Parties.Membership.RelationshipNameNotFound" : "Parties.Membership.RelationshipNameNotActive", "/relationshipNameId")]);
         }
 
         await CheckOverlapsAsync(companyId, personId, nameId, person.NameKey, from, to, null, cancellationToken).ConfigureAwait(false);
@@ -157,12 +157,12 @@ public sealed class MembershipService : IMembershipLookup
         if (PartyText.Clean(draft.Position) is { } position && position != membership.Position
             && await _people.GetAsync(membership.PersonId, cancellationToken).ConfigureAwait(false) is { IsErased: true })
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Person.Erased", "position")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Person.Erased", "/position")]);
         }
         var from = draft.ParsedValidFrom;
         if (membership.ValidTo is { } end && end < from)
         {
-            throw new EolentValidationException([ValidationItem.Invalid("validFrom")]);
+            throw new EolentValidationException([ValidationItem.Invalid("/validFrom")]);
         }
 
         if (from != membership.ValidFrom)
@@ -192,7 +192,7 @@ public sealed class MembershipService : IMembershipLookup
         ArgumentNullException.ThrowIfNull(request);
         if (request.ValidTo is not { } end || end < membership.ValidFrom)
         {
-            throw new EolentValidationException([ValidationItem.Invalid("validTo")]);
+            throw new EolentValidationException([ValidationItem.Invalid("/validTo")]);
         }
 
         var staying = (await _store.GetSubordinatesAsync(membership.Id, cancellationToken).ConfigureAwait(false))
@@ -200,7 +200,7 @@ public sealed class MembershipService : IMembershipLookup
             .ToList();
         if (staying.Count > 0)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Membership.HasCurrentSubordinates", "validTo", null, new Dictionary<string, object?> { ["subordinateIds"] = string.Join(", ", staying.Select(static s => s.Id)) })]);
+            throw new EolentValidationException([new ValidationItem("Parties.Membership.HasCurrentSubordinates", "/validTo", null, new Dictionary<string, object?> { ["subordinateIds"] = string.Join(", ", staying.Select(static s => s.Id)) })]);
         }
 
         membership.ValidTo = end;
@@ -291,7 +291,7 @@ public sealed class MembershipService : IMembershipLookup
     {
         if (await _store.FindOverlappingAsync(companyId, personId, nameId, from, to, except, cancellationToken).ConfigureAwait(false) is { } same)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Membership.Overlaps", "validFrom", null, new Dictionary<string, object?> { ["existingId"] = same.Id })]);
+            throw new EolentValidationException([new ValidationItem("Parties.Membership.Overlaps", "/validFrom", null, new Dictionary<string, object?> { ["existingId"] = same.Id })]);
         }
 
         if (nameKey is null)
@@ -308,7 +308,7 @@ public sealed class MembershipService : IMembershipLookup
         var distinct = await _people.GetDistinctIdsAsync(personId, cancellationToken).ConfigureAwait(false);
         if (namesakes.FirstOrDefault(m => !distinct.Contains(m.PersonId)) is { } clash)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Membership.NamesakeHoldsTheRole", "personId", null, new Dictionary<string, object?> { ["existingId"] = clash.Id })]);
+            throw new EolentValidationException([new ValidationItem("Parties.Membership.NamesakeHoldsTheRole", "/personId", null, new Dictionary<string, object?> { ["existingId"] = clash.Id })]);
         }
     }
 
@@ -317,13 +317,13 @@ public sealed class MembershipService : IMembershipLookup
     {
         if (managerId == membership.Id)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Membership.ReportsToItself", "reportsToMembershipId")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Membership.ReportsToItself", "/reportsToMembershipId")]);
         }
 
         var all = (await _store.ListForCompanyAsync(membership.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(static m => m.Id);
         if (!all.ContainsKey(managerId))
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Membership.ManagerNotInCompany", "reportsToMembershipId")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Membership.ManagerNotInCompany", "/reportsToMembershipId")]);
         }
 
         var seen = new HashSet<Guid>();
@@ -331,7 +331,7 @@ public sealed class MembershipService : IMembershipLookup
         {
             if (id == membership.Id)
             {
-                throw new EolentValidationException([new ValidationItem("Parties.Membership.ReportsToItsSubordinate", "reportsToMembershipId")]);
+                throw new EolentValidationException([new ValidationItem("Parties.Membership.ReportsToItsSubordinate", "/reportsToMembershipId")]);
             }
         }
     }

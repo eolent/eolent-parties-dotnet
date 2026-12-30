@@ -51,7 +51,7 @@ public sealed class MergePatch
                     patch._values[name] = value.GetBoolean() ? "true" : "false";
                     break;
                 default:
-                    patch._problems.Add(ValidationItem.Invalid(name));
+                    patch._problems.Add(ValidationItem.Invalid("/" + name));
                     break;
             }
         }

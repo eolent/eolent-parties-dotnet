@@ -88,7 +88,7 @@ public sealed class MigrationService : IPartiesMigration
 
         if (current == ILegacyStore.RecordErased)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Legacy.RecordErased", "id")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Legacy.RecordErased", "/id")]);
         }
 
         if (current == legacyId)
@@ -98,12 +98,12 @@ public sealed class MigrationService : IPartiesMigration
 
         if (await _legacy.FindAsync(entityType, legacyId, cancellationToken).ConfigureAwait(false) is { } other && other != id)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Legacy.InUse", "legacyId", null, new System.Collections.Generic.Dictionary<string, object?> { ["existingId"] = other })]);
+            throw new EolentValidationException([new ValidationItem("Parties.Legacy.InUse", "/legacyId", null, new System.Collections.Generic.Dictionary<string, object?> { ["existingId"] = other })]);
         }
 
         if (await _erasure.HasTombstoneAsync(entityType, _hasher.Hash(entityType, legacyId), cancellationToken).ConfigureAwait(false))
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Legacy.Erased", "legacyId")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Legacy.Erased", "/legacyId")]);
         }
 
         await _legacy.SetAsync(entityType, id, legacyId, cancellationToken).ConfigureAwait(false);
@@ -116,7 +116,7 @@ public sealed class MigrationService : IPartiesMigration
         ArgumentNullException.ThrowIfNull(legacyId);
         if (!LegacyEntityTypes.All.Contains(entityType) || legacyId.Length is 0 or > MaxLength || string.IsNullOrWhiteSpace(legacyId) || legacyId.Any(char.IsControl))
         {
-            throw new EolentValidationException([ValidationItem.Invalid("legacyId")]);
+            throw new EolentValidationException([ValidationItem.Invalid("/legacyId")]);
         }
     }
 }

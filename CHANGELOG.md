@@ -40,6 +40,7 @@ Audit entries written by earlier versions are not changed: the log is append-onl
 
 ### Fixed
 
+- **The pointer of a refusal is a JSON Pointer.** Refusals made by the module's own rules sent `pointer` without the leading slash (`companyId`, `lastName`); they send `/companyId` and `/lastName`, as the refusals of the validators and the [error format](https://github.com/eolent/eolent/blob/main/spec/error-format.md) do. A screen or a client that compared the old form compares the new one.
 - **A refused value names its field.** The refusals of a further number's value, of a tax or registration number that is too long, of a person on a company that is not a natural person, of a name that is too long and of `validTo` before `validFrom` had no `pointer`, so a form could not show them at the field.
 - **The audit log no longer holds the personal facts of a party** (PRD D3). An entry now says that a company's name, registration number or tax number, a line, city, postal code or region of an address, or the position of a membership was set or changed (`redacted`), and not its value. It holds for every kind of company. The facts of a person were already kept out.
 

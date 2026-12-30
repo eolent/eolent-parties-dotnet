@@ -64,7 +64,7 @@ public sealed class PartyWriter : IPartyWriter
         // The starting set of names is seeded before the code is looked up (a new tenant has none); the seeding is itself repeatable.
         await _names.EnsureStartingSetAsync(cancellationToken).ConfigureAwait(false);
         var nameId = await _nameStore.FindByCodeAsync(membership.RelationshipCode ?? string.Empty, cancellationToken).ConfigureAwait(false)
-            ?? throw new EolentValidationException([new ValidationItem("Parties.Membership.RelationshipNameNotFound", "relationshipCode")]);
+            ?? throw new EolentValidationException([new ValidationItem("Parties.Membership.RelationshipNameNotFound", "/relationshipCode")]);
         var request = new CreateMembership(membership.CompanyId, membership.PersonId, nameId, membership.ValidFrom, membership.Position, membership.ValidTo, membership.ReportsToMembershipId);
         var created = await _memberships.CreateWithIdAsync(id, request, cancellationToken).ConfigureAwait(false);
         return await InfoAsync(created, cancellationToken).ConfigureAwait(false);
@@ -80,7 +80,7 @@ public sealed class PartyWriter : IPartyWriter
     {
         if (id == Guid.Empty)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Writer.IdRequired", "id")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Writer.IdRequired", "/id")]);
         }
     }
 }

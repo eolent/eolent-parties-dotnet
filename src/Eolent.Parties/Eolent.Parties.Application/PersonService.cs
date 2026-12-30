@@ -103,7 +103,7 @@ public sealed class PersonService : IPersonLookup
         ArgumentNullException.ThrowIfNull(patch);
         if (person.IsErased)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Person.Erased", "status")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Person.Erased", "/status")]);
         }
 
         patch.ThrowIfInvalid();
@@ -150,7 +150,7 @@ public sealed class PersonService : IPersonLookup
         ArgumentNullException.ThrowIfNull(person);
         if (person.IsErased)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Person.Erased", "status")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Person.Erased", "/status")]);
         }
 
         if (person.IsActive)
@@ -219,7 +219,7 @@ public sealed class PersonService : IPersonLookup
     {
         if (person.Email is not null && await _store.FindByEmailAsync(person.Email, person.Id, cancellationToken).ConfigureAwait(false) is { } existing)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Person.EmailExists", "email", null, new Dictionary<string, object?> { ["existingId"] = existing })]);
+            throw new EolentValidationException([new ValidationItem("Parties.Person.EmailExists", "/email", null, new Dictionary<string, object?> { ["existingId"] = existing })]);
         }
     }
 
@@ -241,7 +241,7 @@ public sealed class PersonService : IPersonLookup
 
         if (!confirm)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Person.NameExists", "lastName", null, new Dictionary<string, object?> { ["existingId"] = unconfirmed[0].Id })]);
+            throw new EolentValidationException([new ValidationItem("Parties.Person.NameExists", "/lastName", null, new Dictionary<string, object?> { ["existingId"] = unconfirmed[0].Id })]);
         }
 
         var user = await _confirmer.ConfirmerAsync(cancellationToken).ConfigureAwait(false) ?? throw EolentException.Forbidden();

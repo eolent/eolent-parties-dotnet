@@ -42,7 +42,7 @@ public static class PartiesTransactions
     public static EolentValidationException Map(UniqueViolationException violation)
     {
         var name = violation.ConstraintName ?? string.Empty;
-        (string code, string path) = name switch
+        (string code, string field) = name switch
         {
             _ when name.Contains("parties_company_number", StringComparison.Ordinal) && name.Contains("CompanyId", StringComparison.Ordinal) => ("Parties.Company.NumberTypeRaced", "type"),
             _ when name.Contains("parties_company_number", StringComparison.Ordinal) && name.Contains("ValueKey", StringComparison.Ordinal) => ("Parties.Company.NumberRaced", "value"),
@@ -54,6 +54,6 @@ public static class PartiesTransactions
             _ => ("Parties.Request.Conflict", string.Empty),
         };
         // The check that finds the existing record did not run, so the message is the one for a race (it has no place for the record): the same rule, the same field.
-        return new EolentValidationException([new ValidationItem(code, path.Length == 0 ? null : path)]);
+        return new EolentValidationException([new ValidationItem(code, field.Length == 0 ? null : "/" + field)]);
     }
 }
