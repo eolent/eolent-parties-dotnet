@@ -45,6 +45,9 @@ public sealed record NewMembership(Guid CompanyId, Guid PersonId, string Relatio
 /// A create is **idempotent by the id the caller chooses** (PRD K6): the caller derives the id from its own data, so a repeat after a crash finds the record. When the current tenant already has a
 /// record of that kind with the id, it is returned unchanged and nothing is written, announced or audited, whatever the other arguments are. The nil id is refused.
 /// </para>
+/// <para>
+/// Each create is its own unit of work and commits by itself (PRD K7): do not call it inside another unit of work, and finish a half-done sequence by repeating it.
+/// </para>
 /// </summary>
 public interface IPartyWriter
 {
