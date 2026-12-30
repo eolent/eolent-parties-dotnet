@@ -31,6 +31,7 @@ Audit entries written by earlier versions are not changed: the log is append-onl
 
 ### Changed
 
+- **Nobody is put or kept under a membership that ends before theirs** (PRD M6). Creating a membership under an ended manager, changing the manager to one, ending the report later than its manager or reopening it left it in force under a membership that is not; each is refused with `Parties.Membership.ManagerEnded`. Reports that are already so stay as they are. **Calls that were accepted before are refused**, so an integration that writes memberships handles the new code.
 - **Erasing a person clears the position of their memberships**, current and ended, also when the person is erased through the linked company (PRD D6), and publishes `parties.membership.updated` for each. A position can no longer be written on a membership of an erased person (`Parties.Person.Erased`, field `position`). The erase operations run in a serialisable transaction, and `ErasureService` takes an `IMembershipStore`; a custom one implements `GetPositionedAsync`.
 - **Linking a company to a person needs `Parties.People.Read`** besides the permission of the company operation, on a create and on a change. Grant it to whoever links.
 - `CreateCompany` and `NewCompany` have a new last parameter `PersonId`, `CompanyResponse` a new property, and `CompanyService` takes an `IPersonLinkGuard`.
@@ -40,7 +41,6 @@ Audit entries written by earlier versions are not changed: the log is append-onl
 
 ### Fixed
 
-- **Nobody is put or kept under a membership that ends before theirs** (PRD M6). Creating a membership under an ended manager, changing the manager to one, ending the report later than its manager or reopening it left it in force under a membership that is not; each is refused with `Parties.Membership.ManagerEnded`. Reports that are already so stay as they are.
 - **Breaking for a client that compares `pointer`: the pointer of a refusal is a JSON Pointer.** Refusals made by the module's own rules sent `pointer` without the leading slash (`companyId`, `lastName`); they send `/companyId` and `/lastName`, as the refusals of the validators and the [error format](https://github.com/eolent/eolent/blob/main/spec/error-format.md) do. A client that compares the pointer as text must change: match `/companyId`, or accept both forms while it also talks to an earlier version. The screens of `@eolent/parties` accept both.
 - **A refused value names its field.** The refusals of a further number's value, of a tax or registration number that is too long, of a person on a company that is not a natural person, of a name that is too long and of `validTo` before `validFrom` had no `pointer`, so a form could not show them at the field.
 - **The audit log no longer holds the personal facts of a party** (PRD D3). An entry now says that a company's name, registration number or tax number, a line, city, postal code or region of an address, or the position of a membership was set or changed (`redacted`), and not its value. It holds for every kind of company. The facts of a person were already kept out.

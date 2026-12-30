@@ -196,6 +196,7 @@ public sealed class MembershipService : IMembershipLookup
         }
 
         // M6: an ended membership that is made to last longer must still end with its manager.
+        // One that is still open gets shorter here, so any end is accepted: with a manager that ended before this rule held, a true later date could not be written otherwise.
         if (membership.ValidTo is { } until && end > until)
         {
             await RequireManagerLastsAsync(membership.ReportsToMembershipId, end, "/validTo", cancellationToken).ConfigureAwait(false);
