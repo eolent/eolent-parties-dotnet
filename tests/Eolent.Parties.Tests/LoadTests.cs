@@ -134,6 +134,7 @@ public abstract class LoadContract : IDisposable
 
     [Fact]
     [Trait("requirement", "G1")]
+    [Trait("requirement", "G4")]
     public async Task A_load_writes_what_can_be_stored_marks_the_doubtful_and_refuses_the_rest_and_a_second_run_changes_nothing()
     {
         await using var host = await HostAsync();
@@ -184,6 +185,7 @@ public abstract class LoadContract : IDisposable
 
     [Fact]
     [Trait("requirement", "G1")]
+    [Trait("requirement", "G5")]
     public async Task A_changed_old_row_changes_the_record_and_an_erased_one_never_comes_back()
     {
         await using var host = await HostAsync();
