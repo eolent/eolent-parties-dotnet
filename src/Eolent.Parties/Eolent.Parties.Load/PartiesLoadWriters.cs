@@ -3,6 +3,7 @@ using Eolent.Kernel.Load;
 using Eolent.Parties.Application;
 using Eolent.Parties.Domain;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Eolent.Parties.Load;
 
@@ -10,11 +11,14 @@ namespace Eolent.Parties.Load;
 public static class PartiesLoadWriters
 {
     /// <summary>
-    /// The writers of <c>Parties.Company</c>, <c>Parties.CompanyAddress</c>, <c>Parties.Person</c>, <c>Parties.RelationshipName</c> and <c>Parties.Membership</c>. Call it after <c>AddEolentLoad</c>.
+    /// The writers of <c>Parties.Company</c>, <c>Parties.CompanyAddress</c>, <c>Parties.Person</c>, <c>Parties.RelationshipName</c> and <c>Parties.Membership</c>. Call it after <c>AddEolent</c> and <c>AddEolentLoad</c>, in a load program only.
     /// </summary>
     public static IServiceCollection AddPartiesLoadWriters(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        // No permissions are set up in a load program: the guards of the module answer to the load.
+        services.Replace(ServiceDescriptor.Scoped<IPersonLinkGuard, LoadPersonLinkGuard>());
+        services.Replace(ServiceDescriptor.Scoped<IDistinctConfirmer, LoadDistinctConfirmer>());
         services.AddScoped<PartiesLoading>();
         services.AddEolentLoadWriter(new LoadWriter<LoadCompany>
         {
