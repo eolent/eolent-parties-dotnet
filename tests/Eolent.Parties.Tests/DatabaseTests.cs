@@ -31,6 +31,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime, IAsyncDisposable
 
     ValueTask IAsyncDisposable.DisposeAsync() => _server.DisposeAsync();
 
+    /// <summary>The connection string of a new database with nothing in it.</summary>
+    public string EmptyConnectionString() => _server.EmptyDatabase(Guid.NewGuid().ToString("N"));
+
     /// <summary>The connection string of the database for <paramref name="name"/>; the database and the schema of the model are created on first use.</summary>
     public string ConnectionString(string name) => _server.Database(name, static connectionString =>
     {
@@ -54,6 +57,9 @@ public sealed class SqlServerFixture : IAsyncLifetime, IAsyncDisposable
     public async Task DisposeAsync() => await _server.DisposeAsync();
 
     ValueTask IAsyncDisposable.DisposeAsync() => _server.DisposeAsync();
+
+    /// <summary>The connection string of a new database with nothing in it.</summary>
+    public string EmptyConnectionString() => _server.EmptyDatabase(Guid.NewGuid().ToString("N"));
 
     /// <summary>The connection string of the database for <paramref name="name"/>; the database and the schema of the model are created on first use.</summary>
     public string ConnectionString(string name) => _server.Database(name, static connectionString =>
@@ -91,4 +97,30 @@ public sealed class PostgreSqlPartiesTests(PostgreSqlFixture fixture) : PartiesD
 public sealed class SqlServerPartiesTests(SqlServerFixture fixture) : PartiesDataContract
 {
     protected override void UseProvider(DbContextOptionsBuilder builder, string database) => builder.UseEolentSqlServer(fixture.ConnectionString(database));
+}
+
+/// <summary>The import of companies and people on a real PostgreSql: it needs transactions and savepoints, which the in-memory provider has not.</summary>
+[Collection("postgresql")]
+[Trait("Category", "Database")]
+[Trait("Database", "postgresql")]
+public sealed class PostgreSqlImportTests(PostgreSqlFixture fixture) : ImportContract
+{
+    protected override Action<DbContextOptionsBuilder> Database()
+    {
+        var connectionString = fixture.EmptyConnectionString();
+        return builder => builder.UseEolentPostgreSql(connectionString);
+    }
+}
+
+/// <summary>The import of companies and people on a real SqlServer: it needs transactions and savepoints, which the in-memory provider has not.</summary>
+[Collection("sqlserver")]
+[Trait("Category", "Database")]
+[Trait("Database", "sqlserver")]
+public sealed class SqlServerImportTests(SqlServerFixture fixture) : ImportContract
+{
+    protected override Action<DbContextOptionsBuilder> Database()
+    {
+        var connectionString = fixture.EmptyConnectionString();
+        return builder => builder.UseEolentSqlServer(connectionString);
+    }
 }

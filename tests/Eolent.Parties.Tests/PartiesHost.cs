@@ -38,6 +38,12 @@ public sealed class PartiesHost : IAsyncDisposable
 
     public static readonly Guid Operator = Guid.Parse("c0000000-0000-4000-8000-0000000000cc");
 
+    /// <summary>May create and import companies, and may not read people.</summary>
+    public static readonly Guid CompanyImporter = Guid.Parse("a0000000-0000-4000-8000-0000000000ee");
+
+    /// <summary>May create and import people, and may not confirm namesakes.</summary>
+    public static readonly Guid PeopleImporter = Guid.Parse("a0000000-0000-4000-8000-0000000000ff");
+
     private readonly WebApplication _app;
     private readonly TestTokenIssuer _issuer = new();
 
@@ -53,7 +59,8 @@ public sealed class PartiesHost : IAsyncDisposable
         public Task<TenantInfo?> FindBySlugAsync(string slug, CancellationToken cancellationToken) => Task.FromResult(All.FirstOrDefault(t => t.Slug == slug));
     }
 
-    public PartiesHost(bool audit = false)
+    /// <summary>The module on the in-memory provider, or on the real database that <paramref name="provider"/> configures (an empty one: its schema is created).</summary>
+    public PartiesHost(bool audit = false, Action<DbContextOptionsBuilder>? provider = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -81,6 +88,8 @@ public sealed class PartiesHost : IAsyncDisposable
         grants.Set(Reader, ConformanceFixture.TenantA, false, "Parties.Companies", "Parties.Companies.Read", "Parties.People", "Parties.People.Read");
         grants.Set(CompanyClerk, ConformanceFixture.TenantA, false, "Parties.Companies", "Parties.Companies.Read", "Parties.Companies.Create", "Parties.Companies.Update");
         grants.Set(ConformanceFixture.UserB.Subject, ConformanceFixture.TenantB, true);
+        grants.Set(CompanyImporter, ConformanceFixture.TenantA, false, "Parties.Companies", "Parties.Companies.Read", "Parties.Companies.Create", "Parties.Companies.Import");
+        grants.Set(PeopleImporter, ConformanceFixture.TenantA, false, "Parties.People", "Parties.People.Read", "Parties.People.Create", "Parties.People.Import");
         grants.Set(Operator, null, false, "Parties.Migration", "Parties.Migration.Resolve");
         builder.Services.AddSingleton<IGrantStore>(grants);
         builder.Services.AddSingleton<IFeatureOverrideStore, InMemoryFeatureOverrideStore>();
@@ -88,7 +97,17 @@ public sealed class PartiesHost : IAsyncDisposable
         builder.Services.AddEolentSettings();
         builder.Services.AddEolentListQueries();
         var database = Guid.NewGuid().ToString();
-        builder.Services.AddEolentData<Context>((_, options) => options.UseInMemoryDatabase(database));
+        builder.Services.AddEolentData<Context>((_, options) =>
+        {
+            if (provider is null)
+            {
+                options.UseInMemoryDatabase(database);
+            }
+            else
+            {
+                provider(options);
+            }
+        });
         builder.Services.AddEolentOutbox();
         builder.Services.AddEolentTestAuthentication(_issuer);
         _app = builder.Build();
@@ -101,6 +120,13 @@ public sealed class PartiesHost : IAsyncDisposable
         _app.MapEolentParties();
         // The OpenAPI description of the module alone; OpenApiTests keeps it as the golden file openapi/parties.v1.json, from which eolent-parties-react generates its types.
         _app.MapEolentOpenApi(options => options.Title = "Eolent Parties");
+        if (provider is not null)
+        {
+            using var scope = _app.Services.CreateScope();
+            using var tenant = AmbientTenantContext.Use(ConformanceFixture.TenantA);
+            scope.ServiceProvider.GetRequiredService<EolentDbContext>().Database.EnsureCreated();
+        }
+
         _app.StartAsync().GetAwaiter().GetResult();
     }
 
