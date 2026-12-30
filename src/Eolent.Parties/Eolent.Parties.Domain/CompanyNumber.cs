@@ -63,7 +63,8 @@ public sealed class CompanyNumber : ITenantScoped
     public string? Label { get; set; }
 
     /// <summary>
-    /// The type and the country as one text, and null for <see cref="CompanyNumberTypes.Other"/>: what the unique indexes are built on. A null is never equal to another null in a unique index,
+    /// The type and the country as one text, and null for <see cref="CompanyNumberTypes.Other"/>: what the unique indexes are built on. A null is in no conflict with another null there
+    /// (PostgreSQL treats them as different, and the SQL Server provider filters them out of the index),
     /// so the rule would not hold for a number without a country if the index used the country column.
     /// </summary>
     public string? UniqueScope { get; set; }

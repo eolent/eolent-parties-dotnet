@@ -33,6 +33,7 @@ public static class PartiesUpgrade
         """;
 
     // PRD D6: the position of the memberships of a person erased before. The answer of a membership shows the position, so the row gets a new version (the old one with a mark in front, in SQL that both databases read).
+    // UpdatedAt stays: SQL Server has no current time in UTC that PostgreSQL reads too, and a time of the server's zone would be a wrong one.
     private const string ClearErasedPositions =
         """
         UPDATE parties_membership SET "Position" = NULL, "Version" = CONCAT('e-', SUBSTRING("Version", 1, 62))
