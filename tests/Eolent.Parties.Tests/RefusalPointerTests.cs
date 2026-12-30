@@ -59,6 +59,7 @@ public sealed partial class RefusalPointerTests
     }
 
     // The arguments of a call, from just behind its opening parenthesis; commas in texts and brackets do not separate.
+    // It knows no character literals: a quote or a bracket in one inside a refusal would mislead it. A refusal of a query parameter (InvalidParameter) names the parameter and has no pointer.
     private static List<string> Arguments(string source, int start)
     {
         var arguments = new List<string>();
