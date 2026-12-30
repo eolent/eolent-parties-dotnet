@@ -25,6 +25,7 @@ public abstract class ImportContract
     private PartiesHost Host() => new(audit: true, Database());
 
     [Fact]
+    [Trait("requirement", "IM1")]
     [Trait("requirement", "C1")]
     [Trait("requirement", "C3")]
     public async Task A_check_of_companies_writes_nothing_and_the_import_creates_them_with_the_entries_of_a_create_and_one_of_the_import()
@@ -57,6 +58,7 @@ public abstract class ImportContract
     }
 
     [Fact]
+    [Trait("requirement", "IM1")]
     [Trait("requirement", "C3")]
     [Trait("requirement", "C6")]
     public async Task A_tax_number_is_taken_once_with_or_without_its_prefix_also_between_two_rows_of_one_request()
@@ -86,6 +88,7 @@ public abstract class ImportContract
     }
 
     [Fact]
+    [Trait("requirement", "IM1")]
     [Trait("requirement", "C7")]
     public async Task A_row_names_the_person_of_a_company_by_email_and_linking_needs_the_permission_to_read_people()
     {
@@ -114,6 +117,7 @@ public abstract class ImportContract
     }
 
     [Fact]
+    [Trait("requirement", "IM1")]
     [Trait("requirement", "P1")]
     [Trait("requirement", "P3")]
     public async Task People_are_skipped_by_email_and_a_namesake_needs_the_confirmation_that_a_create_needs()
@@ -143,6 +147,7 @@ public abstract class ImportContract
     }
 
     [Fact]
+    [Trait("requirement", "IM1")]
     [Trait("requirement", "P1")]
     public async Task A_refused_row_and_the_log_repeat_nothing_of_the_person()
     {
@@ -174,6 +179,7 @@ public abstract class ImportContract
     }
 
     [Fact]
+    [Trait("requirement", "IM1")]
     [Trait("requirement", "X1")]
     public async Task An_import_needs_its_permission_and_the_permission_of_the_create()
     {
@@ -193,6 +199,49 @@ public abstract class ImportContract
         // A column that a create does not take is an error of the row, never ignored.
         var unknown = await ImportAsync(host, PartiesHost.CompanyImporter, Companies, true, new { name = "Acme", kind = "legalEntity", city = "Brno" });
         Assert.Equal([(1, "city", "Eolent.Validation.UnknownValue")], Errors(unknown));
+    }
+
+    [Fact]
+    [Trait("requirement", "IM1")]
+    [Trait("requirement", "C2")]
+    public async Task A_row_with_an_address_creates_the_company_with_it_as_the_primary_one()
+    {
+        await using var host = Host();
+        var row = new { name = "Acme", kind = "legalEntity", addressLine1 = "Main 1", addressCity = "Brno", addressPostalCode = "60200", addressCountry = "cz" };
+        var wrong = new object[]
+        {
+            new { name = "No country", kind = "legalEntity", addressLine1 = "Main 1", addressCity = "Brno" },
+            new { name = "Wrong country", kind = "legalEntity", country = "CZ", addressLine1 = "Main 1", addressCity = "Brno", addressCountry = "Czechia" },
+        };
+
+        var refused = await ImportAsync(host, PartiesHost.Admin, Companies, false, [row, .. wrong]);
+        // A missing country fails both rules of an address, as it does when an address is added.
+        Assert.Equal([(2, "addressCountry", "Eolent.Validation.Required"), (2, "addressCountry", "Eolent.Validation.Invalid"), (3, "addressCountry", "Eolent.Validation.Invalid")], Errors(refused));
+        Assert.Equal(0, await CountAsync<CompanyAddress>(host));
+
+        var created = await ImportAsync(host, PartiesHost.Admin, Companies, false, row);
+        Assert.Equal(1, Int(created, "created"));
+        Assert.Equal(1, await CountAsync<CompanyAddress>(host));
+    }
+
+    [Fact]
+    [Trait("requirement", "C2")]
+    public async Task A_create_with_an_address_is_refused_with_the_pointer_of_the_field_and_creates_nothing()
+    {
+        await using var host = Host();
+        foreach (var (country, codes) in new[] { ((string?)null, new[] { "Eolent.Validation.Required", "Eolent.Validation.Invalid" }), ("XXX", ["Eolent.Validation.Invalid"]) })
+        {
+            var response = await host.Client(PartiesHost.Admin).PostAsync("/api/v1/companies", PartiesHost.Json(new { name = "Acme", kind = "legalEntity", country = "CZ", addressLine1 = "Main 1", addressCity = "Brno", addressCountry = country }));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var items = (await PartiesHost.ReadAsync(response)).GetProperty("errors").EnumerateArray().Select(static i => (i.GetProperty("pointer").GetString(), i.GetProperty("code").GetString())).ToList();
+            Assert.Equal(codes.Select(static c => ((string?)"/addressCountry", (string?)c)), items);
+        }
+
+        Assert.Equal(0, await CountAsync<Company>(host));
+        var created = await host.Client(PartiesHost.Admin).PostAsync("/api/v1/companies", PartiesHost.Json(new { name = "Acme", kind = "legalEntity", addressLine1 = "Main 1", addressCity = "Brno", addressCountry = "cz" }));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var address = Assert.Single((await PartiesHost.ReadAsync(created)).GetProperty("addresses").EnumerateArray());
+        Assert.Equal(("registeredOffice", "CZ", true), (address.GetProperty("type").GetString(), address.GetProperty("country").GetString(), address.GetProperty("isPrimary").GetBoolean()));
     }
 
     private static async Task<JsonElement> ImportAsync(PartiesHost host, Guid subject, string path, bool dryRun, params object[] rows)

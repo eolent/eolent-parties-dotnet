@@ -96,6 +96,15 @@ public sealed class CompanyService : ICompanyLookup
         }
 
         _store.Add(company);
+        if (draft.Address is { } fields)
+        {
+            var address = new CompanyAddress { Id = _ids.NewId(), CompanyId = company.Id, CreatedAt = now };
+            fields.ApplyTo(address);
+            address.SetPrimary(true);
+            company.Addresses.Add(address);
+            _store.AddAddress(address);
+        }
+
         Publish(Created, company);
         await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
         return company;
