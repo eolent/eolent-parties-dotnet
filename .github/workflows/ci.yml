@@ -98,7 +98,7 @@ jobs:
     name: requirements have tests
     runs-on: ubuntu-latest
     env:
-      HUB_REF: 9212c8e404885cc56d7987121c3aed8db6e7e271
+      HUB_REF: 0998f98ba1b6b3c2bfb41663545e0e47522f6fd8
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -109,8 +109,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: "Parties (D4 has no test of its own: documents in other modules keep their own snapshots and the module reaches into none)"
-        run: node hub/scripts/requirements-check.mjs hub/docs/prd/parties.md tests/Eolent.Parties.Tests tests/Shared/PartiesContract --module parties --fail-on-missing --allow-missing D4
+      - name: "Parties (D4 has no test of its own: documents in other modules keep their own snapshots and the module reaches into none; D5 is planned)"
+        run: node hub/scripts/requirements-check.mjs hub/docs/prd/parties.md tests/Eolent.Parties.Tests tests/Shared/PartiesContract --module parties --fail-on-missing --allow-missing D4,D5
 
   # The languages: every language file of the repository has the keys, named arguments and plural forms of English (plan: LANGUAGES-PLAN.md in eolent/strategy, step L2).
   # The check is the hub's scripts/check-cultures.mjs at a pinned commit, so a change of the check is a deliberate update of HUB_REF. --expected lists the languages this repository has finished;
@@ -119,7 +119,7 @@ jobs:
     name: languages
     runs-on: ubuntu-latest
     env:
-      HUB_REF: 9212c8e404885cc56d7987121c3aed8db6e7e271
+      HUB_REF: 0998f98ba1b6b3c2bfb41663545e0e47522f6fd8
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -139,7 +139,7 @@ jobs:
     name: registry
     runs-on: ubuntu-latest
     env:
-      HUB_REF: 9212c8e404885cc56d7987121c3aed8db6e7e271
+      HUB_REF: 0998f98ba1b6b3c2bfb41663545e0e47522f6fd8
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7

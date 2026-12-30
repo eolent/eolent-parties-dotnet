@@ -528,4 +528,31 @@ public sealed class MembershipServiceTests
         Assert.Single(f.Memberships.Rows);
         Assert.Empty(f.Events.Types);
     }
+
+    [Fact]
+    [Trait("requirement", "K7")]
+    public async Task Each_create_of_the_writer_stands_by_itself_and_a_half_done_sequence_is_finished_by_repeating_it()
+    {
+        var f = new Fixture();
+        var unit = new Unit();
+        var ids = new Ids();
+        var writer = new PartyWriter(
+            new PersonService(f.People, unit, ids, TimeProvider.System, f.Events, new PersonServiceTests.Confirmer(null)),
+            new CompanyService(f.Companies, unit, ids, TimeProvider.System, f.Events, f.People, new CompanyServiceTests.LinkGuard()),
+            f.Service,
+            f.Names2,
+            f.Names);
+        var (person, company, membership) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        var link = new NewMembership(company, person, "contact", new DateOnly(2026, 1, 1));
+        await writer.CreatePersonAsync(person, new NewPerson("Eva", "Kral"), CancellationToken.None);
+
+        // The company does not exist yet: the membership is refused, and the person stays.
+        await Assert.ThrowsAsync<EolentValidationException>(() => writer.CreateMembershipAsync(membership, link, CancellationToken.None));
+        Assert.Single(f.People.Rows);
+
+        await writer.CreatePersonAsync(person, new NewPerson("Eva", "Kral"), CancellationToken.None);
+        await writer.CreateCompanyAsync(company, new NewCompany("Kral Ltd", CompanyKinds.LegalEntity), CancellationToken.None);
+        Assert.Equal(membership, (await writer.CreateMembershipAsync(membership, link, CancellationToken.None)).Id);
+        Assert.Equal((1, 1), (f.People.Rows.Count, f.Memberships.Rows.Count));
+    }
 }

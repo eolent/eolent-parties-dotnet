@@ -18,7 +18,7 @@ The migration adds:
 - the table `parties_company_number` (PRD C8);
 - two columns of `parties_company`, `TaxKey` and `TaxClaim`, with a unique index over the tenant and `TaxClaim` and an index over the tenant and `TaxKey` (PRD C6). The data step fills them; companies that share a number stay as they are, the oldest of them holds it.
 
-The data steps also clear the position of the memberships of people erased before (PRD D6). Those rows get no new version and no event.
+The data steps also clear the position of the memberships of people erased before (PRD D6). Those rows get a new version; no event is published.
 
 Audit entries written by earlier versions are not changed: the log is append-only, so they keep the values they recorded, also those of records that are erased.
 
