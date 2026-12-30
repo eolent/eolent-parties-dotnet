@@ -195,6 +195,12 @@ public sealed class MembershipService : IMembershipLookup
             throw new EolentValidationException([ValidationItem.Invalid("/validTo")]);
         }
 
+        // M6: an ended membership that is made to last longer must still end with its manager.
+        if (membership.ValidTo is { } until && end > until)
+        {
+            await RequireManagerLastsAsync(membership.ReportsToMembershipId, end, "/validTo", cancellationToken).ConfigureAwait(false);
+        }
+
         var staying = (await _store.GetSubordinatesAsync(membership.Id, cancellationToken).ConfigureAwait(false))
             .Where(s => s.ValidTo is null || s.ValidTo > end)
             .ToList();
@@ -220,6 +226,7 @@ public sealed class MembershipService : IMembershipLookup
 
         var person = await _people.GetAsync(membership.PersonId, cancellationToken).ConfigureAwait(false);
         await CheckOverlapsAsync(membership.CompanyId, membership.PersonId, membership.RelationshipNameId, person?.NameKey, membership.ValidFrom, null, membership.Id, cancellationToken).ConfigureAwait(false);
+        await RequireManagerLastsAsync(membership.ReportsToMembershipId, null, "/reportsToMembershipId", cancellationToken).ConfigureAwait(false);
         membership.ValidTo = null;
         membership.UpdatedAt = _time.GetUtcNow();
         Publish(Updated, membership);
@@ -321,7 +328,7 @@ public sealed class MembershipService : IMembershipLookup
         }
 
         var all = (await _store.ListForCompanyAsync(membership.CompanyId, cancellationToken).ConfigureAwait(false)).ToDictionary(static m => m.Id);
-        if (!all.ContainsKey(managerId))
+        if (!all.TryGetValue(managerId, out var chosen))
         {
             throw new EolentValidationException([new ValidationItem("Parties.Membership.ManagerNotInCompany", "/reportsToMembershipId")]);
         }
@@ -333,6 +340,25 @@ public sealed class MembershipService : IMembershipLookup
             {
                 throw new EolentValidationException([new ValidationItem("Parties.Membership.ReportsToItsSubordinate", "/reportsToMembershipId")]);
             }
+        }
+
+        RequireLasts(chosen, membership.ValidTo, "/reportsToMembershipId");
+    }
+
+    // PRD M6 from the other side: nobody is put, or kept longer, under a membership that ends before theirs, so that no one in force reports to one that is not.
+    private async Task RequireManagerLastsAsync(Guid? managerId, DateOnly? until, string fieldPointer, CancellationToken cancellationToken)
+    {
+        if (managerId is { } id && await _store.GetAsync(id, cancellationToken).ConfigureAwait(false) is { } manager)
+        {
+            RequireLasts(manager, until, fieldPointer);
+        }
+    }
+
+    private static void RequireLasts(Membership manager, DateOnly? until, string fieldPointer)
+    {
+        if (manager.ValidTo is { } ends && (until is null || until > ends))
+        {
+            throw new EolentValidationException([new ValidationItem("Parties.Membership.ManagerEnded", fieldPointer)]);
         }
     }
 
