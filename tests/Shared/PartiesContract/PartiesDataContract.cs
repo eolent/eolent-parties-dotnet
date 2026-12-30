@@ -471,6 +471,14 @@ public abstract class PartiesDataContract
 
         Assert.Equal("Parties.Company.RegistrationNumberRaced", await CodeAsync(db => db.Add(NewCompany("Two", "12345678", null, "CZ"))));
         Assert.Equal("Parties.Company.TaxNumberRaced", await CodeAsync(db => db.Add(NewCompany("Three", null, "CZ12345678", "CZ"))));
+        Assert.Equal("Parties.Company.TaxNumberRaced", await CodeAsync(db =>
+        {
+            var claimed = NewCompany("Four");
+            claimed.TaxClaim = "DE1";
+            var same = NewCompany("Five");
+            same.TaxClaim = "DE1";
+            db.AddRange(claimed, same);
+        }));
         Assert.Equal("Parties.Person.EmailRaced", await CodeAsync(db => db.Add(NewPerson("Eva", "Svoboda", "jan@example.com"))));
         Assert.Equal("Parties.RelationshipName.CodeRaced", await CodeAsync(db => db.Add(new RelationshipName { Id = Guid.CreateVersion7(), Code = "owner", CreatedAt = now, UpdatedAt = now })));
     }
@@ -540,7 +548,7 @@ public abstract class PartiesDataContract
         async Task<Exception?> TryAsync()
         {
             await using var db = Context(database);
-            var service = new CompanyService(new EfCompanyStore(db), RealUnit(db), new NewIds(), TimeProvider.System, new Quiet(), new EfPersonStore(db));
+            var service = new CompanyService(new EfCompanyStore(db), RealUnit(db), new NewIds(), TimeProvider.System, new Quiet(), new EfPersonStore(db), new AnyoneMayLink());
             try
             {
                 await service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity, "12345678", null, "CZ"), CancellationToken.None);
@@ -560,6 +568,334 @@ public abstract class PartiesDataContract
             $"unexpected: {r}"));
         await using var check = Context(database);
         Assert.Equal(1, await check.Set<Company>().CountAsync());
+    }
+
+    private static CompanyService Companies(PartiesContext db) => new(new EfCompanyStore(db), RealUnit(db), new NewIds(), TimeProvider.System, new Quiet(), new EfPersonStore(db), new AnyoneMayLink());
+
+    private sealed class AnyoneMayLink : IPersonLinkGuard
+    {
+        public Task RequireAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    [Fact]
+    [Trait("requirement", "C6")]
+    [Trait("requirement", "X4")]
+    public async Task Companies_created_with_one_tax_number_at_once_with_and_without_the_prefix_answer_all_but_one_with_the_validation_error()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        await using (var init = Context(database))
+        {
+            await init.Database.EnsureCreatedAsync();
+        }
+
+        async Task<Exception?> TryAsync(string number, string country)
+        {
+            await using var db = Context(database);
+            try
+            {
+                await Companies(db).CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity, null, number, country), CancellationToken.None);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+
+        // The countries differ for two of them, so the index of C3 does not see those as equal: only the claim of the comparison form and the serialisable check do.
+        var results = await Task.WhenAll(TryAsync("12345678", "CZ"), TryAsync("CZ12345678", "CZ"), TryAsync("CZ12345678", "SK"), TryAsync("CZ12345678", "DE"));
+
+        Assert.Single(results, static r => r is null);
+        Assert.All(results.Where(static r => r is not null), r => Assert.True(
+            r is Eolent.Kernel.Errors.EolentValidationException v && v.Items.Any(i => i.Code == "Parties.Company.TaxNumberExists") || r is Eolent.Kernel.Errors.EolentUnavailableException,
+            $"unexpected: {r}"));
+        await using var check = Context(database);
+        Assert.Equal("CZ12345678", (await check.Set<Company>().SingleAsync()).TaxClaim);
+    }
+
+    [Fact]
+    [Trait("requirement", "C6")]
+    [Trait("requirement", "C8")]
+    [Trait("requirement", "X3")]
+    public async Task A_tax_number_and_a_further_vat_number_that_are_the_same_are_not_both_kept_when_requests_race()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        var holder = NewCompany("Holder");
+        await using (var db = Context(database))
+        {
+            db.Add(holder);
+            await db.SaveChangesAsync();
+        }
+
+        async Task<Exception?> TryAsync(Func<CompanyService, CancellationToken, Task> work)
+        {
+            await using var db = Context(database);
+            var service = Companies(db);
+            try
+            {
+                await service.InSerializableAsync(async token =>
+                {
+                    await work(service, token);
+                    return true;
+                }, CancellationToken.None);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+
+        // No index spans the two tables: only the serialisable transaction keeps one of the two out.
+        for (var round = 0; round < 10; round++)
+        {
+            var number = "1234567" + round;
+            var results = await Task.WhenAll(
+                TryAsync((service, token) => service.CreateAsync(new CreateCompany("Racer " + number, CompanyKinds.LegalEntity, null, "CZ" + number, "CZ"), token)),
+                TryAsync(async (service, token) => await service.AddNumberAsync(await service.GetRequiredAsync(holder.Id, token), new CreateCompanyNumber("vat", number, "CZ"), token)));
+            Assert.Single(results, static r => r is null);
+            Assert.All(results.Where(static r => r is not null), r => Assert.True(r is Eolent.Kernel.Errors.EolentValidationException or Eolent.Kernel.Errors.EolentUnavailableException, $"unexpected: {r}"));
+
+            // The next round adds another number of the same type to the holder.
+            await using var clean = Context(database);
+            await clean.Set<CompanyNumber>().ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    [Trait("requirement", "C6")]
+    public async Task The_upgrade_fills_the_comparison_forms_over_existing_duplicates_and_the_oldest_holds_each()
+    {
+        var database = Guid.NewGuid().ToString();
+        var at = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        (string Country, string Number)[] numbers =
+        [
+            ("CZ", "12345678"), ("CZ", "CZ12345678"), ("SK", "CZ12345678"), ("GR", "123"), ("GR", "EL123"), ("GB", "GB999"), ("GB", "XI999"), ("GB", "999"),
+            ("ES", "ESX1234567R"), ("ES", "X1234567R"), ("NL", "NL123456789B01"), ("CZ", "SKABC"), ("CH", "123"), ("CZ", "CZ1"), ("CZ", "XI5"),
+        ];
+        Company[] rows = [.. numbers.Select((n, i) =>
+        {
+            var company = NewCompany("Company " + i, null, n.Number, n.Country);
+            company.CreatedAt = at.AddMinutes(i);
+            return company;
+        })];
+        using (AmbientTenantContext.Use(TenantA))
+        {
+            await using var db = Context(database);
+            db.AddRange(rows);
+            db.Add(NewCompany("No number"));
+            await db.SaveChangesAsync();
+        }
+
+        using (AmbientTenantContext.Use(TenantB))
+        {
+            await using var db = Context(database);
+            db.Add(NewCompany("Other tenant", null, "12345678", "CZ"));
+            await db.SaveChangesAsync();
+        }
+
+        using var _ = AmbientTenantContext.Use(TenantA);
+        await using (var db = Context(database))
+        {
+            // Repeating the upgrade changes nothing.
+            foreach (var statement in PartiesUpgrade.Statements.Concat(PartiesUpgrade.Statements))
+            {
+                await db.Database.ExecuteSqlRawAsync(statement);
+            }
+        }
+
+        await using var read = Context(database);
+        var stored = await read.Set<Company>().AsNoTracking().OrderBy(static c => c.CreatedAt).Where(static c => c.TaxNumber != null).ToListAsync();
+        Assert.Equal(numbers.Select(static n => n.Number), stored.Select(static c => c.TaxNumber));
+        Assert.Equal(numbers.Select(static n => PartyText.TaxKey(n.Country, n.Number)), stored.Select(static c => c.TaxKey));
+        foreach (var same in stored.GroupBy(static c => c.TaxKey))
+        {
+            Assert.Equal(same.Key, same.First().TaxClaim);
+            Assert.All(same.Skip(1), static c => Assert.Null(c.TaxClaim));
+        }
+
+        var store = new EfCompanyStore(read);
+        var holder = rows[0].Id;
+        Assert.Equal(holder, await store.FindByTaxKeyAsync("CZ12345678", null, CancellationToken.None));
+        Assert.True(await store.IsTaxClaimedAsync("CZ12345678", rows[1].Id, CancellationToken.None));
+
+        // The list filter and the search (with and without the prefix), over the database's own translation.
+        var duplicates = (await store.ListAsync(50, null, false, CancellationToken.None, true)).Items.Select(static c => c.Id).ToHashSet();
+        Assert.Equal(stored.GroupBy(static c => c.TaxKey).Where(static g => g.Count() > 1).SelectMany(static g => g).Select(static c => c.Id).ToHashSet(), duplicates);
+        Assert.Equal(duplicates.Count, await store.CountAsync(false, CancellationToken.None, true));
+        Assert.Equal(3, (await store.SearchAsync("CZ 12345678", 50, false, CancellationToken.None)).Count);
+        Assert.Equal(3, (await store.SearchAsync("12345678", 50, false, CancellationToken.None, true)).Count);
+        Assert.Equal(["Company 3", "Company 4"], (await store.SearchAsync("123", 50, false, CancellationToken.None)).Where(static c => c.Country == "GR").Select(static c => c.Name));
+    }
+
+    [Fact]
+    [Trait("requirement", "C7")]
+    public async Task Companies_created_for_one_person_at_once_leave_one_link()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        var person = NewPerson("Jan", "Nowak");
+        await using (var db = Context(database))
+        {
+            db.Add(person);
+            await db.SaveChangesAsync();
+        }
+
+        async Task<Exception?> TryAsync()
+        {
+            await using var db = Context(database);
+            try
+            {
+                await Companies(db).CreateAsync(new CreateCompany("Jan Nowak", CompanyKinds.NaturalPerson, PersonId: person.Id), CancellationToken.None);
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => TryAsync()));
+
+        Assert.Single(results, static r => r is null);
+        Assert.All(results.Where(static r => r is not null), r => Assert.True(
+            r is Eolent.Kernel.Errors.EolentValidationException v && v.Items.Any(i => i.Code == "Parties.Company.PersonAlreadyLinked") || r is Eolent.Kernel.Errors.EolentUnavailableException,
+            $"unexpected: {r}"));
+        await using var check = Context(database);
+        Assert.Equal(1, await check.Set<Company>().CountAsync());
+    }
+
+    [Fact]
+    [Trait("requirement", "D6")]
+    public async Task The_upgrade_clears_the_position_of_the_memberships_of_a_person_erased_before_and_erasing_clears_it_now()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        var company = NewCompany("Acme");
+        var erasedBefore = NewPerson("x", "y");
+        erasedBefore.ErasedAt = DateTimeOffset.UtcNow;
+        var erasedNow = NewPerson("Jan", "Nowak");
+        var kept = NewPerson("Eva", "Kept");
+        var name = new RelationshipName { Id = Guid.CreateVersion7(), Code = "employee" };
+        Membership Of(Person person) => new() { Id = Guid.CreateVersion7(), CompanyId = company.Id, PersonId = person.Id, RelationshipNameId = name.Id, ValidFrom = new DateOnly(2020, 1, 1), Position = "Head", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+        await using (var db = Context(database))
+        {
+            db.AddRange(company, erasedBefore, erasedNow, kept, name);
+            db.AddRange(Of(erasedBefore), Of(erasedNow), Of(kept));
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = Context(database))
+        {
+            var before = await db.Set<Membership>().AsNoTracking().ToDictionaryAsync(static m => m.PersonId, static m => m.Version);
+            foreach (var statement in Eolent.Parties.Infrastructure.PartiesUpgrade.Statements.Concat(Eolent.Parties.Infrastructure.PartiesUpgrade.Statements))
+            {
+                await db.Database.ExecuteSqlRawAsync(statement);
+            }
+
+            // Only the membership that changed has another version, and a repeat leaves it.
+            var after = await db.Set<Membership>().AsNoTracking().ToDictionaryAsync(static m => m.PersonId, static m => m.Version);
+            Assert.Equal("e-" + before[erasedBefore.Id], after[erasedBefore.Id]);
+            Assert.Equal((before[erasedNow.Id], before[kept.Id]), (after[erasedNow.Id], after[kept.Id]));
+
+            var people = new EfPersonStore(db);
+            var service = new ErasureService(new EfCompanyStore(db), people, new EfErasureStore(db), new FixedHasher(), new SaveUnit(db), TimeProvider.System, new Quiet(), new EfMembershipStore(db));
+            await service.ErasePersonAsync((await people.GetAsync(erasedNow.Id, CancellationToken.None))!, CancellationToken.None);
+        }
+
+        await using var read = Context(database);
+        var positions = await read.Set<Membership>().AsNoTracking().ToDictionaryAsync(static m => m.PersonId, static m => m.Position);
+        Assert.Equal((null, null, "Head"), (positions[erasedBefore.Id], positions[erasedNow.Id], positions[kept.Id]));
+    }
+
+    private static CompanyNumber Number(Company company, string type, string value, string? country)
+    {
+        var number = new CompanyNumber { Id = Guid.CreateVersion7(), CompanyId = company.Id, CreatedAt = DateTimeOffset.UtcNow };
+        new CompanyNumberDraft { Type = type, Value = value, Country = country }.ApplyTo(number);
+        return number;
+    }
+
+    [Fact]
+    [Trait("requirement", "C8")]
+    [Trait("requirement", "X4")]
+    public async Task The_database_keeps_a_further_number_once_per_tenant_and_company_also_without_a_country_and_leaves_others_free()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        var one = NewCompany("One");
+        var two = NewCompany("Two");
+        await using (var db = Context(database))
+        {
+            db.AddRange(one, two);
+            db.AddRange(Number(one, "lei", "LEI1", null), Number(one, "vat", "55", "SK"), Number(one, "other", "7", "CZ"), Number(one, "other", "7", "CZ"), Number(two, "other", "7", "CZ"));
+            await db.SaveChangesAsync();
+        }
+
+        async Task<string> CodeAsync(CompanyNumber number)
+        {
+            await using var db = Context(database);
+            db.Add(number);
+            var error = await Assert.ThrowsAsync<Eolent.Kernel.Persistence.UniqueViolationException>(() => db.SaveChangesAsync());
+            return Assert.Single(PartiesTransactions.Map(error).Items).Code;
+        }
+
+        Assert.Equal("Parties.Company.NumberRaced", await CodeAsync(Number(two, "lei", "LEI1", null)));
+        Assert.Equal("Parties.Company.NumberTypeRaced", await CodeAsync(Number(one, "lei", "LEI2", null)));
+
+        await using var read = Context(database);
+        var store = new EfCompanyStore(read);
+        Assert.Equal(["One"], (await store.SearchAsync("LEI 1", 10, false, CancellationToken.None)).Select(static c => c.Name));
+        Assert.Equal(["One"], (await store.SearchAsync("SK55", 10, false, CancellationToken.None)).Select(static c => c.Name));
+        Assert.Equal(one.Id, await store.FindByVatKeyAsync("SK55", two.Id, CancellationToken.None));
+        Assert.Equal(4, (await store.GetAsync(one.Id, CancellationToken.None))!.Numbers.Count);
+        Assert.Equal(2, (await store.ListAsync(10, null, false, CancellationToken.None)).Items.Count);
+    }
+
+    [Fact]
+    [Trait("requirement", "C8")]
+    [Trait("requirement", "C6")]
+    public async Task A_vat_number_and_a_tax_number_of_the_same_form_added_at_once_are_held_by_one_company()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        Company[] existing = [NewCompany("One"), NewCompany("Two")];
+        await using (var db = Context(database))
+        {
+            db.AddRange(existing);
+            await db.SaveChangesAsync();
+        }
+
+        async Task<Exception?> TryAsync(Func<CompanyService, Task> action)
+        {
+            await using var db = Context(database);
+            try
+            {
+                await action(Companies(db));
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+
+        Task<Exception?> VatAsync(Guid id, string country) => TryAsync(service => service.InSerializableAsync(async token =>
+            await service.AddNumberAsync(await service.GetRequiredAsync(id, token), new CreateCompanyNumber("vat", "CZ777", country), token), CancellationToken.None));
+
+        var results = await Task.WhenAll(
+            VatAsync(existing[0].Id, "SK"),
+            VatAsync(existing[1].Id, "DE"),
+            TryAsync(service => service.CreateAsync(new CreateCompany("Three", CompanyKinds.LegalEntity, null, "777", "CZ"), CancellationToken.None)),
+            TryAsync(service => service.CreateAsync(new CreateCompany("Four", CompanyKinds.LegalEntity, null, "CZ777", "PL"), CancellationToken.None)));
+
+        Assert.Single(results, static r => r is null);
+        Assert.All(results.Where(static r => r is not null), r => Assert.True(
+            r is Eolent.Kernel.Errors.EolentValidationException v && v.Items.Any(i => i.Code is "Parties.Company.TaxNumberExists" or "Parties.Company.NumberExists") || r is Eolent.Kernel.Errors.EolentUnavailableException,
+            $"unexpected: {r}"));
+        await using var check = Context(database);
+        Assert.Equal(1, await check.Set<CompanyNumber>().CountAsync() + await check.Set<Company>().CountAsync(static c => c.TaxKey != null));
     }
 
     private sealed class SaveUnit(DbContext context) : Eolent.Kernel.Persistence.IUnitOfWork
@@ -606,7 +942,7 @@ public abstract class PartiesDataContract
         {
             var companies = new EfCompanyStore(db);
             var loaded = (await companies.GetAsync(company.Id, CancellationToken.None))!;
-            var service = new ErasureService(companies, new EfPersonStore(db), new EfErasureStore(db), new FixedHasher(), new SaveUnit(db), TimeProvider.System, new Quiet());
+            var service = new ErasureService(companies, new EfPersonStore(db), new EfErasureStore(db), new FixedHasher(), new SaveUnit(db), TimeProvider.System, new Quiet(), new EfMembershipStore(db));
             await service.EraseCompanyAsync(loaded, CancellationToken.None);
         }
 

@@ -1,6 +1,6 @@
 # Eolent.Parties
 
-The **Parties** add-on module of [Eolent](https://github.com/eolent/eolent): companies (legal entities and people acting as one), their addresses, people, memberships (who works where) and the names of relationships. Other modules point at a company or a person by id and read it through the lookups of `Eolent.Parties.Contracts` (hub ADR 0009); Invoicing is the first module that does.
+The **Parties** add-on module of [Eolent](https://github.com/eolent/eolent): companies (legal entities and people acting as one), their addresses and registration numbers, people, memberships (who works where) and the names of relationships. Other modules point at a company or a person by id and read it through the lookups of `Eolent.Parties.Contracts` (hub ADR 0009); Invoicing is the first module that does.
 
 It is an add-on, not part of the kernel: it lives in its own repository, has the version of the kernel it is released with, and is built on the released kernel packages (`Eolent.Kernel*`, from [eolent-dotnet](https://github.com/eolent/eolent-dotnet)), exactly as a module of your own application would be (hub ADR 0013).
 
@@ -25,7 +25,7 @@ modules.AddModule(new PartiesModule());    // next to the other modules, inside 
 app.MapEolentParties();                     // next to the other Map calls
 ```
 
-The module registers its own model, and the application's context takes it from the container (`IEnumerable<IModuleModel>`, as the `HostContext` of `dotnet new eolent-app` does), so there is nothing to pass by hand. A host made from the template already calls `AddEolentListQueries()`, which the list operations need for their cursors; add it to a host that is not. Add a migration (`eolent migrations add AddParties`): the module ships no migrations, the application owns them. Set the installation secret of the legacy-key hashes, `Parties:TombstoneSecret` (for example `Parties__TombstoneSecret` in the environment): it has no default, and without it erasing a record that has a legacy id fails. The settings of the module, its permissions and operations are in its manifest, [`module.json`](src/Eolent.Parties/Eolent.Parties.Api/module.json).
+The module registers its own model, and the application's context takes it from the container (`IEnumerable<IModuleModel>`, as the `HostContext` of `dotnet new eolent-app` does), so there is nothing to pass by hand. A host made from the template already calls `AddEolentListQueries()`, which the list operations need for their cursors; add it to a host that is not. Add a migration (`eolent migrations add AddParties`): the module ships no migrations, the application owns them. When you upgrade a version that changes the data, the [changelog](CHANGELOG.md) names the data steps (`PartiesUpgrade.Statements`) that go into the migration. Set the installation secret of the legacy-key hashes, `Parties:TombstoneSecret` (for example `Parties__TombstoneSecret` in the environment): it has no default, and without it erasing a record that has a legacy id fails. The settings of the module, its permissions and operations are in its manifest, [`module.json`](src/Eolent.Parties/Eolent.Parties.Api/module.json).
 
 | Version of `Eolent.Parties` | Kernel (`Eolent.Kernel*`) |
 |---|---|

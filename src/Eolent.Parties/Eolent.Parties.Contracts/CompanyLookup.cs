@@ -17,6 +17,14 @@ namespace Eolent.Parties.Contracts;
 /// <param name="IsPrimary">Whether this is the primary address.</param>
 public sealed record AddressInfo(Guid Id, string Type, string Line1, string? Line2, string City, string? PostalCode, string? Region, string Country, bool IsPrimary);
 
+/// <summary>A further registration number of a company as another module sees it (PRD C8).</summary>
+/// <param name="Id">The identifier of the number.</param>
+/// <param name="Type">The type: <c>vat</c>, <c>tax</c>, <c>eori</c>, <c>lei</c>, <c>gln</c>, <c>dataBox</c> or <c>other</c>.</param>
+/// <param name="Value">The number, without spaces and separators.</param>
+/// <param name="Country">The country, ISO 3166-1 alpha-2; null for <c>lei</c> and <c>gln</c>.</param>
+/// <param name="Label">What a number of type <c>other</c> is called.</param>
+public sealed record CompanyNumberInfo(Guid Id, string Type, string Value, string? Country, string? Label);
+
 /// <summary>
 /// What another module learns about a company: the facts it may keep a copy of in an issued document (ADR 0009, rule 4; PRD K2). Nothing else is promised. The legacy identifier is never part of it.
 /// </summary>
@@ -44,7 +52,11 @@ public sealed record CompanyInfo(
     string Status,
     bool IsErased,
     AddressInfo? PrimaryAddress,
-    IReadOnlyList<AddressInfo> OtherAddresses);
+    IReadOnlyList<AddressInfo> OtherAddresses)
+{
+    /// <summary>The further registration numbers (C8), in the order they were added.</summary>
+    public IReadOnlyList<CompanyNumberInfo> Numbers { get; init; } = [];
+}
 
 /// <summary>
 /// The lookups other modules use instead of reading this module's tables (ADR 0009, rule 2; PRD K1): get by id, get many by ids, search. A module that stores a company id declares this module under
@@ -62,7 +74,7 @@ public interface ICompanyLookup
     Task<IReadOnlyList<CompanyInfo>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The companies found by a name, a registration number, a tax number or an e-mail address (the text is compared to each), at most <paramref name="limit"/> (1 to <see cref="MaxItems"/>).
+    /// The companies found by a name, a registration number, a tax number (with or without its country prefix), a further number or an e-mail address (the text is compared to each), at most <paramref name="limit"/> (1 to <see cref="MaxItems"/>).
     /// Deactivated companies are left out unless <paramref name="includeDeactivated"/>; erased companies never match.
     /// </summary>
     Task<IReadOnlyList<CompanyInfo>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken);

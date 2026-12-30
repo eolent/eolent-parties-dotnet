@@ -100,6 +100,6 @@ public sealed class PersonDraftValidator : AbstractValidator<PersonDraft>
         RuleFor(static p => p.Phone).MaximumLength(50);
         RuleFor(static p => p.Language).MaximumLength(10);
         RuleFor(static p => p.Note).MaximumLength(2000);
-        RuleFor(static p => PartyText.NameKey(p.FirstName, p.LastName)).MaximumLength(NameKeyLength).WithName("name");
+        RuleFor(static p => PartyText.NameKey(p.FirstName, p.LastName)).MaximumLength(NameKeyLength).OverridePropertyName("lastName");
     }
 }

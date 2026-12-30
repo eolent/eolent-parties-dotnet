@@ -45,7 +45,7 @@ public sealed class MembershipServiceTests
         }
     }
 
-    private sealed class MemoryMemberships : IMembershipStore
+    internal sealed class MemoryMemberships : IMembershipStore
     {
         public List<Membership> Rows { get; } = [];
 
@@ -55,6 +55,9 @@ public sealed class MembershipServiceTests
 
         public Task<IReadOnlyList<Membership>> ListForCompanyAsync(Guid companyId, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<Membership>>([.. Rows.Where(r => r.CompanyId == companyId)]);
+
+        public Task<IReadOnlyList<Membership>> GetPositionedAsync(Guid personId, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Membership>>([.. Rows.Where(r => r.PersonId == personId && r.Position is not null)]);
 
         public Task<IReadOnlyList<Membership>> ListForPersonAsync(Guid personId, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<Membership>>([.. Rows.Where(r => r.PersonId == personId)]);
@@ -104,6 +107,26 @@ public sealed class MembershipServiceTests
         }
 
         public void Clear() => Types.Clear();
+    }
+
+    [Fact]
+    [Trait("requirement", "D6")]
+    public async Task No_position_is_written_about_an_erased_person_while_ending_and_the_manager_still_work()
+    {
+        var f = new Fixture();
+        var person = f.AddPerson("Jan", "Nowak");
+        var membership = await f.LinkAsync(person, from: "2020-01-01");
+        membership.Position = null;
+        person.ErasedAt = DateTimeOffset.UtcNow;
+        static MergePatch Change(string json) => MergePatch.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, MembershipDraft.PatchNames);
+
+        var refused = await Assert.ThrowsAsync<EolentValidationException>(() => f.Service.UpdateAsync(membership, Change("""{ "position": "Head" }"""), CancellationToken.None));
+        Assert.Equal(("Parties.Person.Erased", "position"), (Assert.Single(refused.Items).Code, refused.Items[0].BodyPath));
+        Assert.Null(membership.Position);
+
+        await f.Service.UpdateAsync(membership, Change("""{ "position": null, "reportsToMembershipId": null }"""), CancellationToken.None);
+        await f.Service.EndAsync(membership, new EndMembership(new DateOnly(2021, 1, 1)), CancellationToken.None);
+        Assert.Equal(new DateOnly(2021, 1, 1), membership.ValidTo);
     }
 
     private sealed class Fixture
@@ -160,17 +183,33 @@ public sealed class MembershipServiceTests
 
         public Task<IReadOnlyList<Company>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Company>>([]);
 
-        public Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Company>>([]);
+        public Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => Task.FromResult<IReadOnlyList<Company>>([]);
 
         public Task<Guid?> FindByRegistrationNumberAsync(string country, string number, Guid? except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
 
         public Task<Guid?> FindByTaxNumberAsync(string country, string number, Guid? except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
 
+        public Task<Guid?> FindByTaxKeyAsync(string taxKey, Guid? except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
+
+        public Task<bool> IsTaxClaimedAsync(string taxKey, Guid except, CancellationToken cancellationToken) => Task.FromResult(false);
+
+        public Task<Guid?> FindByVatKeyAsync(string valueKey, Guid except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
+
+        public Task<Guid?> FindByNumberAsync(string uniqueScope, string valueKey, Guid exceptNumberId, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
+
+        public void AddNumber(CompanyNumber number)
+        {
+        }
+
+        public void RemoveNumber(CompanyNumber number)
+        {
+        }
+
         public Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken) => Task.FromResult<Guid?>(null);
 
-        public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken) => Task.FromResult(new CompanyPage([], false));
+        public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => Task.FromResult(new CompanyPage([], false));
 
-        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken) => Task.FromResult(0);
+        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => Task.FromResult(0);
 
         public void Add(Company company) => Rows.Add(company);
 
@@ -474,7 +513,7 @@ public sealed class MembershipServiceTests
         var ids = new Ids();
         var writer = new PartyWriter(
             new PersonService(f.People, unit, ids, TimeProvider.System, f.Events, new PersonServiceTests.Confirmer(null)),
-            new CompanyService(f.Companies, unit, ids, TimeProvider.System, f.Events, f.People),
+            new CompanyService(f.Companies, unit, ids, TimeProvider.System, f.Events, f.People, new CompanyServiceTests.LinkGuard()),
             f.Service,
             f.Names2,
             f.Names);
@@ -488,5 +527,32 @@ public sealed class MembershipServiceTests
         Assert.Equal(first, again);
         Assert.Single(f.Memberships.Rows);
         Assert.Empty(f.Events.Types);
+    }
+
+    [Fact]
+    [Trait("requirement", "K7")]
+    public async Task Each_create_of_the_writer_stands_by_itself_and_a_half_done_sequence_is_finished_by_repeating_it()
+    {
+        var f = new Fixture();
+        var unit = new Unit();
+        var ids = new Ids();
+        var writer = new PartyWriter(
+            new PersonService(f.People, unit, ids, TimeProvider.System, f.Events, new PersonServiceTests.Confirmer(null)),
+            new CompanyService(f.Companies, unit, ids, TimeProvider.System, f.Events, f.People, new CompanyServiceTests.LinkGuard()),
+            f.Service,
+            f.Names2,
+            f.Names);
+        var (person, company, membership) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        var link = new NewMembership(company, person, "contact", new DateOnly(2026, 1, 1));
+        await writer.CreatePersonAsync(person, new NewPerson("Eva", "Kral"), CancellationToken.None);
+
+        // The company does not exist yet: the membership is refused, and the person stays.
+        await Assert.ThrowsAsync<EolentValidationException>(() => writer.CreateMembershipAsync(membership, link, CancellationToken.None));
+        Assert.Single(f.People.Rows);
+
+        await writer.CreatePersonAsync(person, new NewPerson("Eva", "Kral"), CancellationToken.None);
+        await writer.CreateCompanyAsync(company, new NewCompany("Kral Ltd", CompanyKinds.LegalEntity), CancellationToken.None);
+        Assert.Equal(membership, (await writer.CreateMembershipAsync(membership, link, CancellationToken.None)).Id);
+        Assert.Equal((1, 1), (f.People.Rows.Count, f.Memberships.Rows.Count));
     }
 }

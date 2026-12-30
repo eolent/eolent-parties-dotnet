@@ -26,7 +26,7 @@ public sealed class CompanyServiceTests
         public Task<IReadOnlyList<Company>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<Company>>([.. Rows.Where(r => ids.Contains(r.Id))]);
 
-        public Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
             => Task.FromResult<IReadOnlyList<Company>>([.. Rows.Where(r => !r.IsErased && (includeDeactivated || r.IsActive) && r.Name.Contains(text, StringComparison.Ordinal)).Take(limit)]);
 
         public Task<Guid?> FindByRegistrationNumberAsync(string country, string number, Guid? except, CancellationToken cancellationToken)
@@ -35,13 +35,34 @@ public sealed class CompanyServiceTests
         public Task<Guid?> FindByTaxNumberAsync(string country, string number, Guid? except, CancellationToken cancellationToken)
             => Task.FromResult(Rows.FirstOrDefault(r => r.Country == country && r.TaxNumber == number && r.Id != except)?.Id);
 
+        public Task<Guid?> FindByTaxKeyAsync(string taxKey, Guid? except, CancellationToken cancellationToken)
+            => Task.FromResult(Rows.Where(r => r.TaxKey == taxKey && r.Id != except).OrderBy(static r => r.TaxClaim == null).ThenBy(static r => r.CreatedAt).FirstOrDefault()?.Id);
+
+        public Task<bool> IsTaxClaimedAsync(string taxKey, Guid except, CancellationToken cancellationToken)
+            => Task.FromResult(Rows.Any(r => r.TaxClaim == taxKey && r.Id != except));
+
+        public Task<Guid?> FindByVatKeyAsync(string valueKey, Guid except, CancellationToken cancellationToken)
+            => Task.FromResult(Rows.Where(r => r.Id != except && r.Numbers.Any(n => n.Type == CompanyNumberTypes.Vat && n.ValueKey == valueKey)).Select(static r => (Guid?)r.Id).FirstOrDefault());
+
+        public Task<Guid?> FindByNumberAsync(string uniqueScope, string valueKey, Guid exceptNumberId, CancellationToken cancellationToken)
+            => Task.FromResult(Rows.Where(r => r.Numbers.Any(n => n.Id != exceptNumberId && n.UniqueScope == uniqueScope && n.ValueKey == valueKey)).Select(static r => (Guid?)r.Id).FirstOrDefault());
+
+        public void AddNumber(CompanyNumber number)
+        {
+            // Tracked through the company's collection, as in the real store.
+        }
+
+        public void RemoveNumber(CompanyNumber number)
+        {
+        }
+
         public Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken)
             => Task.FromResult(Rows.FirstOrDefault(r => r.PersonId == personId && r.Id != except)?.Id);
 
-        public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken)
+        public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
             => Task.FromResult(new CompanyPage([.. Rows.Where(r => includeDeactivated || r.IsActive).OrderByDescending(static r => r.CreatedAt).Take(limit)], Rows.Count > limit));
 
-        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken) => Task.FromResult(Rows.Count(r => includeDeactivated || r.IsActive));
+        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => Task.FromResult(Rows.Count(r => includeDeactivated || r.IsActive));
 
         public void Add(Company company) => Rows.Add(company);
 
@@ -91,12 +112,17 @@ public sealed class CompanyServiceTests
         public void Clear() => Types.Clear();
     }
 
-    private static (CompanyService Service, MemoryStore Store, CountingUnit Unit, RecordingOutbox Outbox) Create(PersonServiceTests.MemoryPeople? people = null)
+    internal sealed class LinkGuard(bool allowed = true) : IPersonLinkGuard
+    {
+        public Task RequireAsync(CancellationToken cancellationToken) => allowed ? Task.CompletedTask : throw EolentException.Forbidden();
+    }
+
+    private static (CompanyService Service, MemoryStore Store, CountingUnit Unit, RecordingOutbox Outbox) Create(PersonServiceTests.MemoryPeople? people = null, bool mayReadPeople = true)
     {
         var store = new MemoryStore();
         var unit = new CountingUnit();
         var outbox = new RecordingOutbox();
-        return (new CompanyService(store, unit, new Ids(), TimeProvider.System, outbox, people ?? new PersonServiceTests.MemoryPeople()), store, unit, outbox);
+        return (new CompanyService(store, unit, new Ids(), TimeProvider.System, outbox, people ?? new PersonServiceTests.MemoryPeople(), new LinkGuard(mayReadPeople)), store, unit, outbox);
     }
 
     private static CreateAddress Address(bool primary = false, string city = "Brno") => new(AddressTypes.Postal, "Main street 1", null, city, "60200", null, "cz", primary);
@@ -218,6 +244,80 @@ public sealed class CompanyServiceTests
         await RefusedAsync(() => service.UpdateAsync(two, Patch("""{ "registrationNumber": "111" }"""), CancellationToken.None));
         await service.UpdateAsync(two, Patch("""{ "name": "Two Ltd" }"""), CancellationToken.None);
         Assert.Equal("Two Ltd", two.Name);
+    }
+
+    [Theory]
+    [Trait("requirement", "C6")]
+    [InlineData("CZ", "12345678", "CZ12345678")]
+    [InlineData("CZ", "CZ12345678", "CZ12345678")]
+    [InlineData("SK", "CZ12345678", "CZ12345678")]
+    [InlineData("GR", "123456789", "EL123456789")]
+    [InlineData("GR", "EL123456789", "EL123456789")]
+    [InlineData("GR", "GR123456789", "ELGR123456789")]
+    [InlineData("GB", "123456789", "GB123456789")]
+    [InlineData("GB", "GB123456789", "GB123456789")]
+    [InlineData("GB", "XI123456789", "XI123456789")]
+    [InlineData("ES", "ESX1234567R", "ESX1234567R")]
+    [InlineData("ES", "X1234567R", "ESX1234567R")]
+    [InlineData("NL", "NL123456789B01", "NL123456789B01")]
+    [InlineData("CZ", "SKABC", "CZSKABC")]
+    [InlineData("CH", "123", "CH123")]
+    public void The_comparison_form_of_a_tax_number_starts_with_the_prefix_of_a_country(string country, string number, string expected)
+        => Assert.Equal(expected, PartyText.TaxKey(country, number));
+
+    [Fact]
+    [Trait("requirement", "C6")]
+    public async Task One_tax_number_is_held_once_with_or_without_its_prefix_and_stored_as_it_was_typed()
+    {
+        var (service, _, _, _) = Create();
+        var first = await service.CreateAsync(new CreateCompany("One", CompanyKinds.LegalEntity, null, "12345678", "CZ"), CancellationToken.None);
+        Assert.Equal("12345678", first.TaxNumber);
+        Assert.Equal("CZ12345678", first.TaxClaim);
+        foreach (var (country, number) in new[] { ("CZ", "CZ12345678"), ("SK", "CZ 123 456 78") })
+        {
+            var refused = await RefusedAsync(() => service.CreateAsync(new CreateCompany("Two", CompanyKinds.LegalEntity, null, number, country), CancellationToken.None));
+            var item = Assert.Single(refused.Items);
+            Assert.Equal("Parties.Company.TaxNumberExists", item.Code);
+            Assert.Equal(first.Id, item.Arguments!["existingId"]);
+        }
+
+        var other = await service.CreateAsync(new CreateCompany("Other", CompanyKinds.LegalEntity, null, "12345678", "SK"), CancellationToken.None);
+        await RefusedAsync(() => service.UpdateAsync(other, Patch("""{ "country": "CZ" }"""), CancellationToken.None));
+        await RefusedAsync(() => service.UpdateAsync(other, Patch("""{ "taxNumber": "CZ12345678" }"""), CancellationToken.None));
+        Assert.Equal("SK12345678", other.TaxClaim);
+
+        // The holder writes its own number with the prefix; a number given up is free again.
+        await service.UpdateAsync(first, Patch("""{ "taxNumber": "CZ12345678" }"""), CancellationToken.None);
+        Assert.Equal(("CZ12345678", "CZ12345678"), (first.TaxNumber, first.TaxClaim));
+        await service.UpdateAsync(first, Patch("""{ "taxNumber": null }"""), CancellationToken.None);
+        Assert.Null(first.TaxClaim);
+        await service.UpdateAsync(other, Patch("""{ "country": "CZ" }"""), CancellationToken.None);
+        Assert.Equal("CZ12345678", other.TaxClaim);
+    }
+
+    [Fact]
+    [Trait("requirement", "C6")]
+    public async Task A_duplicate_from_before_the_rule_can_be_changed_in_every_other_field_and_takes_the_number_when_the_holder_gives_it_up()
+    {
+        var (service, store, _, _) = Create();
+        var holder = await service.CreateAsync(new CreateCompany("Holder", CompanyKinds.LegalEntity, null, "12345678", "CZ"), CancellationToken.None);
+        var duplicate = new Company { Id = Guid.CreateVersion7(), Name = "Duplicate", Kind = CompanyKinds.LegalEntity, TaxNumber = "CZ12345678", Country = "CZ", TaxKey = "CZ12345678", CreatedAt = DateTimeOffset.UtcNow };
+        store.Rows.Add(duplicate);
+
+        await service.UpdateAsync(duplicate, Patch("""{ "name": "Still a duplicate", "registrationNumber": "99" }"""), CancellationToken.None);
+        Assert.Null(duplicate.TaxClaim);
+        await RefusedAsync(() => service.UpdateAsync(duplicate, Patch("""{ "country": "SK" }"""), CancellationToken.None));
+        await RefusedAsync(() => service.UpdateAsync(duplicate, Patch("""{ "taxNumber": "12345678" }"""), CancellationToken.None));
+
+        // The holder may write its own number in another spelling (without the prefix it is not the duplicate's).
+        await service.UpdateAsync(holder, Patch("""{ "taxNumber": "12345678" }"""), CancellationToken.None);
+        Assert.Equal("CZ12345678", holder.TaxClaim);
+
+        await service.UpdateAsync(holder, Patch("""{ "taxNumber": null }"""), CancellationToken.None);
+        Assert.Null(duplicate.TaxClaim);
+        await service.UpdateAsync(duplicate, Patch("""{ "note": "saved" }"""), CancellationToken.None);
+        Assert.Equal("CZ12345678", duplicate.TaxClaim);
+        await RefusedAsync(() => service.CreateAsync(new CreateCompany("Late", CompanyKinds.LegalEntity, null, "12345678", "CZ"), CancellationToken.None));
     }
 
     [Fact]
@@ -409,6 +509,112 @@ public sealed class CompanyServiceTests
         people.Rows.Add(deactivated);
         var refused = await RefusedAsync(() => service.UpdateAsync(natural, Patch($$"""{ "personId": "{{deactivated.Id}}" }"""), CancellationToken.None));
         Assert.Equal("Parties.Company.PersonNotActive", Assert.Single(refused.Items).Code);
+    }
+
+    [Fact]
+    [Trait("requirement", "C8")]
+    public async Task A_company_has_further_numbers_one_per_type_and_country_and_any_number_of_others()
+    {
+        var (service, _, _, outbox) = Create();
+        var company = await service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity), CancellationToken.None);
+        var vat = await service.AddNumberAsync(company, new CreateCompanyNumber("vat", " sk 123-456 ", "sk"), CancellationToken.None);
+        Assert.Equal(("SK123456", "SK123456", "SK"), (vat.Value, vat.ValueKey, vat.Country));
+        await service.AddNumberAsync(company, new CreateCompanyNumber("vat", "123", "DE"), CancellationToken.None);
+        await service.AddNumberAsync(company, new CreateCompanyNumber("lei", "5299 00T8 BM49 AURSDO55"), CancellationToken.None);
+        await service.AddNumberAsync(company, new CreateCompanyNumber("other", "7", "CZ", "Licence"), CancellationToken.None);
+        await service.AddNumberAsync(company, new CreateCompanyNumber("other", "7", "CZ", "Licence"), CancellationToken.None);
+        Assert.Equal("Parties.Company.NumberTypeExists", Assert.Single((await RefusedAsync(() => service.AddNumberAsync(company, new CreateCompanyNumber("vat", "999", "SK"), CancellationToken.None))).Items).Code);
+        await RefusedAsync(() => service.AddNumberAsync(company, new CreateCompanyNumber("lei", "OTHERLEI"), CancellationToken.None));
+        Assert.Equal(5, company.Numbers.Count);
+        Assert.Equal(6, outbox.Types.Count(static t => t == "parties.company.updated") + 1);
+
+        await service.UpdateNumberAsync(company, vat.Id, Patch("""{ "value": "SK999" }""", [.. CompanyNumberDraft.PatchNames]), CancellationToken.None);
+        Assert.Equal("SK999", vat.Value);
+        await RefusedAsync(() => service.UpdateNumberAsync(company, vat.Id, Patch("""{ "country": "DE" }""", [.. CompanyNumberDraft.PatchNames]), CancellationToken.None));
+        Assert.Equal("SK", vat.Country);
+        await service.RemoveNumberAsync(company, vat.Id, CancellationToken.None);
+        Assert.Equal(4, (await service.GetAsync(company.Id, CancellationToken.None))!.Numbers.Count);
+        await Assert.ThrowsAsync<EolentException>(() => service.RemoveNumberAsync(company, vat.Id, CancellationToken.None));
+    }
+
+    [Theory]
+    [Trait("requirement", "C8")]
+    [InlineData("iban", "1", "CZ", null)]
+    [InlineData("tax", "", "CZ", null)]
+    [InlineData("tax", "1", null, null)]
+    [InlineData("tax", "1", "CZE", null)]
+    [InlineData("lei", "1", "CZ", null)]
+    [InlineData("eori", "1", "CZ", "a label")]
+    public async Task A_further_number_has_a_known_type_a_value_and_a_country_where_one_issues_it_and_a_label_only_for_other(string type, string value, string? country, string? label)
+    {
+        var (service, _, _, _) = Create();
+        var company = await service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity), CancellationToken.None);
+        await RefusedAsync(() => service.AddNumberAsync(company, new CreateCompanyNumber(type, value, country, label), CancellationToken.None));
+        Assert.Empty(company.Numbers);
+    }
+
+    [Fact]
+    [Trait("requirement", "C8")]
+    [Trait("requirement", "C6")]
+    public async Task A_type_country_and_value_is_once_per_tenant_and_a_vat_number_is_compared_with_every_tax_number()
+    {
+        var (service, _, _, _) = Create();
+        var one = await service.CreateAsync(new CreateCompany("One", CompanyKinds.LegalEntity, null, "12345678", "CZ"), CancellationToken.None);
+        var two = await service.CreateAsync(new CreateCompany("Two", CompanyKinds.LegalEntity), CancellationToken.None);
+        await service.AddNumberAsync(one, new CreateCompanyNumber("eori", "E1", "CZ"), CancellationToken.None);
+        await service.AddNumberAsync(one, new CreateCompanyNumber("vat", "55", "SK"), CancellationToken.None);
+        async Task<(string, object?)> RefusalAsync(Func<Task> action)
+        {
+            var item = Assert.Single((await RefusedAsync(action)).Items);
+            return (item.Code, item.Arguments!["existingId"]);
+        }
+
+        Assert.Equal(("Parties.Company.NumberExists", one.Id), await RefusalAsync(() => service.AddNumberAsync(two, new CreateCompanyNumber("eori", "E1", "CZ"), CancellationToken.None)));
+        await service.AddNumberAsync(two, new CreateCompanyNumber("eori", "E1", "SK"), CancellationToken.None);
+        Assert.Equal(("Parties.Company.TaxNumberExists", one.Id), await RefusalAsync(() => service.AddNumberAsync(two, new CreateCompanyNumber("vat", "CZ12345678", "DE"), CancellationToken.None)));
+        Assert.Equal(("Parties.Company.NumberExists", one.Id), await RefusalAsync(() => service.AddNumberAsync(two, new CreateCompanyNumber("vat", "SK55", "SK"), CancellationToken.None)));
+        Assert.Equal(("Parties.Company.TaxNumberExists", one.Id), await RefusalAsync(() => service.CreateAsync(new CreateCompany("Three", CompanyKinds.LegalEntity, null, "SK55", "SK"), CancellationToken.None)));
+    }
+
+    [Fact]
+    [Trait("requirement", "C7")]
+    public async Task A_company_of_a_natural_person_is_created_with_its_person_and_refused_as_a_change_is()
+    {
+        var people = new PersonServiceTests.MemoryPeople();
+        var active = new Person { Id = Guid.CreateVersion7(), FirstName = "Jan", LastName = "Nowak" };
+        var deactivated = new Person { Id = Guid.CreateVersion7(), FirstName = "A", LastName = "B", Status = PartyStatuses.Deactivated };
+        var erased = new Person { Id = Guid.CreateVersion7(), FirstName = "X", LastName = "Y", ErasedAt = DateTimeOffset.UtcNow };
+        people.Rows.AddRange([active, deactivated, erased]);
+        var (service, store, _, _) = Create(people);
+        async Task<string> CodeAsync(string kind, Guid person)
+            => Assert.Single((await RefusedAsync(() => service.CreateAsync(new CreateCompany("Jan", kind, PersonId: person), CancellationToken.None))).Items).Code;
+
+        Assert.Equal("Parties.Company.PersonNotFound", await CodeAsync(CompanyKinds.NaturalPerson, Guid.NewGuid()));
+        Assert.Equal("Parties.Company.PersonNotFound", await CodeAsync(CompanyKinds.NaturalPerson, erased.Id));
+        Assert.Equal("Parties.Company.PersonNotActive", await CodeAsync(CompanyKinds.NaturalPerson, deactivated.Id));
+        await RefusedAsync(() => service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity, PersonId: active.Id), CancellationToken.None));
+        Assert.Empty(store.Rows);
+
+        var created = await service.CreateAsync(new CreateCompany("Jan Nowak", CompanyKinds.NaturalPerson, PersonId: active.Id), CancellationToken.None);
+        Assert.Equal(active.Id, created.PersonId);
+        Assert.Equal("Parties.Company.PersonAlreadyLinked", await CodeAsync(CompanyKinds.NaturalPerson, active.Id));
+    }
+
+    [Fact]
+    [Trait("requirement", "C7")]
+    public async Task Linking_needs_the_permission_to_read_people_and_removing_the_link_does_not()
+    {
+        var people = new PersonServiceTests.MemoryPeople();
+        var person = new Person { Id = Guid.CreateVersion7(), FirstName = "Jan", LastName = "Nowak" };
+        people.Rows.Add(person);
+        var (service, store, _, _) = Create(people, mayReadPeople: false);
+        await Assert.ThrowsAsync<EolentException>(() => service.CreateAsync(new CreateCompany("Jan", CompanyKinds.NaturalPerson, PersonId: person.Id), CancellationToken.None));
+        Assert.Empty(store.Rows);
+        var company = await service.CreateAsync(new CreateCompany("Jan", CompanyKinds.NaturalPerson), CancellationToken.None);
+        await Assert.ThrowsAsync<EolentException>(() => service.UpdateAsync(company, Patch($$"""{ "personId": "{{person.Id}}" }"""), CancellationToken.None));
+        company.PersonId = person.Id;
+        await service.UpdateAsync(company, Patch("""{ "personId": null }"""), CancellationToken.None);
+        Assert.Null(company.PersonId);
     }
 
     [Fact]

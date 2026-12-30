@@ -3,7 +3,12 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
+using Eolent.Kernel.Data;
+using Eolent.Kernel.Errors;
+using Eolent.Kernel.Tenants;
 using Eolent.Kernel.Testing;
+using Eolent.Parties.Contracts;
+using Eolent.Parties.Domain;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Eolent.Parties.Tests;
@@ -97,6 +102,7 @@ public sealed class HttpTests : IDisposable
 
     [Fact]
     [Trait("requirement", "X1")]
+    [Trait("requirement", "C9")]
     public async Task Every_change_reads_a_partial_application_json_body_as_a_merge_patch()
     {
         // The OpenAPI description lists no required property for a PATCH body in either content type: each endpoint keeps what the body leaves out.
@@ -118,6 +124,7 @@ public sealed class HttpTests : IDisposable
         var addressId = (await PartiesHost.ReadAsync(added)).GetProperty("addresses")[0].GetProperty("id").GetString();
         var (withAddress, _) = await PatchAsync($"/api/v1/companies/{companyId}/addresses/{addressId}", new { city = "Praha" }, added.Headers.ETag!.Tag);
         var address = withAddress.GetProperty("addresses")[0];
+        Assert.Equal(addressId, address.GetProperty("id").GetString()); // An edit keeps the address and its identifier (C9).
         Assert.Equal("Praha", address.GetProperty("city").GetString());
         Assert.Equal("Main 1", address.GetProperty("line1").GetString());
 
@@ -359,5 +366,144 @@ public sealed class HttpTests : IDisposable
         Assert.Contains("Parties.Membership.HasCurrentSubordinates", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         var tree = await PartiesHost.ReadAsync(await client.GetAsync($"/api/v1/companies/{companyId}/hierarchy"));
         Assert.Equal(2, tree.GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    [Trait("requirement", "C6")]
+    public async Task The_list_shows_duplicate_tax_numbers_and_a_second_company_with_one_is_refused_over_http_with_the_first()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var first = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", new { name = "One", kind = "legalEntity", taxNumber = "12345678", country = "CZ" }, idempotencyKey: "d1")));
+        var firstId = (await PartiesHost.ReadAsync(first)).GetProperty("id").GetString()!;
+        var refused = await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", new { name = "Two", kind = "legalEntity", taxNumber = "CZ12345678", country = "SK" }, idempotencyKey: "d2"));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var problem = await refused.Content.ReadAsStringAsync();
+        Assert.Contains("Parties.Company.TaxNumberExists", problem, StringComparison.Ordinal);
+        Assert.Contains(firstId, problem, StringComparison.Ordinal);
+        Assert.DoesNotContain("taxKey", await first.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            using var tenant = AmbientTenantContext.Use(ConformanceFixture.TenantA);
+            var db = scope.ServiceProvider.GetRequiredService<EolentDbContext>();
+            var now = DateTimeOffset.UtcNow;
+            db.Add(new Company { Id = Guid.CreateVersion7(), Name = "Old duplicate", TaxNumber = "CZ12345678", TaxKey = "CZ12345678", Country = "CZ", CreatedAt = now, UpdatedAt = now });
+            db.Add(new Company { Id = Guid.CreateVersion7(), Name = "Alone", TaxNumber = "555", TaxKey = "CZ555", TaxClaim = "CZ555", Country = "CZ", CreatedAt = now, UpdatedAt = now });
+            await db.SaveChangesAsync();
+        }
+
+        async Task<string[]> NamesAsync(string query)
+        {
+            var response = await OkAsync(await client.GetAsync("/api/v1/companies?" + query), HttpStatusCode.OK);
+            return [.. (await PartiesHost.ReadAsync(response)).GetProperty("items").EnumerateArray().Select(static c => c.GetProperty("name").GetString()!).Order(StringComparer.Ordinal)];
+        }
+
+        Assert.Equal(["Old duplicate", "One"], await NamesAsync("filter[duplicateTaxNumber]=true"));
+        Assert.Equal(["Alone", "Old duplicate", "One"], await NamesAsync("filter[duplicateTaxNumber]=false"));
+        Assert.Equal(["Old duplicate"], await NamesAsync("filter[duplicateTaxNumber]=true&q=Old"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/v1/companies?filter[duplicateTaxNumber]=maybe")).StatusCode);
+    }
+
+    [Fact]
+    [Trait("requirement", "C6")]
+    public async Task Loading_old_data_refuses_the_second_company_with_the_number_and_names_the_first()
+    {
+        // A migration run loads through the writer (or the create operation) and attaches the legacy identifier: the refusal it gets names the company its references go to.
+        await using var scope = _host.Services.CreateAsyncScope();
+        using var tenant = AmbientTenantContext.Use(ConformanceFixture.TenantA);
+        var writer = scope.ServiceProvider.GetRequiredService<IPartyWriter>();
+        var first = await writer.CreateCompanyAsync(Guid.CreateVersion7(), new NewCompany("Customer role", "legalEntity", TaxNumber: "12345678", Country: "CZ"), default);
+        var refused = await Assert.ThrowsAsync<EolentValidationException>(() => writer.CreateCompanyAsync(Guid.CreateVersion7(), new NewCompany("Supplier role", "legalEntity", TaxNumber: "CZ12345678", Country: "CZ"), default));
+        Assert.Equal(first.Id, Assert.Single(refused.Items).Arguments!["existingId"]);
+        Assert.Equal("12345678", first.TaxNumber);
+    }
+
+    [Fact]
+    [Trait("requirement", "C7")]
+    public async Task A_company_is_created_with_its_person_over_http_and_erasing_the_person_erases_it()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var person = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/people", new { firstName = "Jan", lastName = "Nowak" }, idempotencyKey: "c7p")));
+        var personId = (await PartiesHost.ReadAsync(person)).GetProperty("id").GetString()!;
+        var created = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", new { name = "Jan Nowak", kind = "naturalPerson", personId }, idempotencyKey: "c7c")));
+        var company = await PartiesHost.ReadAsync(created);
+        Assert.Equal(personId, company.GetProperty("personId").GetString());
+        var companyUrl = "/api/v1/companies/" + company.GetProperty("id").GetString();
+
+        await OkAsync(await client.SendAsync(Request(HttpMethod.Post, $"/api/v1/people/{personId}/erase", ifMatch: person.Headers.ETag!.Tag, idempotencyKey: "c7e")), HttpStatusCode.OK);
+
+        var erased = await PartiesHost.ReadAsync(await client.GetAsync(companyUrl));
+        Assert.True(erased.GetProperty("isErased").GetBoolean());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, erased.GetProperty("personId").ValueKind);
+    }
+
+    [Fact]
+    [Trait("requirement", "C7")]
+    public async Task Creating_a_linked_company_needs_the_permission_to_read_people_over_http_and_through_the_writer()
+    {
+        var client = _host.Client(PartiesHost.CompanyClerk);
+        var body = new { name = "Jan Nowak", kind = "naturalPerson", personId = Guid.NewGuid() };
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", body, idempotencyKey: "c7f"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", new { name = "Jan Nowak", kind = "naturalPerson" }, idempotencyKey: "c7g"))).StatusCode);
+
+        // The writer checks the same permission of the current principal: none here, as in a job with no caller.
+        await using var scope = _host.Services.CreateAsyncScope();
+        using var tenant = AmbientTenantContext.Use(ConformanceFixture.TenantA);
+        var writer = scope.ServiceProvider.GetRequiredService<IPartyWriter>();
+        await Assert.ThrowsAsync<EolentException>(() => writer.CreateCompanyAsync(Guid.CreateVersion7(), new NewCompany("Jan", "naturalPerson", PersonId: Guid.NewGuid()), default));
+    }
+
+    [Fact]
+    [Trait("requirement", "C8")]
+    public async Task Further_numbers_are_added_searched_changed_removed_and_erased_over_http()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var (id, etag) = await CreateCompanyAsync(client, "Numbered");
+        var url = $"/api/v1/companies/{id}";
+        var added = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, url + "/numbers", new { type = "vat", value = "4455", country = "SK" }, etag, "n1")));
+        var company = await PartiesHost.ReadAsync(added);
+        var numberId = company.GetProperty("numbers")[0].GetProperty("id").GetString();
+
+        async Task<int> FoundAsync(string q) => (await PartiesHost.ReadAsync(await client.GetAsync("/api/v1/companies?q=" + q))).GetProperty("items").GetArrayLength();
+
+        Assert.Equal(1, await FoundAsync("4455"));
+        Assert.Equal(1, await FoundAsync("SK4455"));
+
+        var changed = await OkAsync(await client.SendAsync(Request(HttpMethod.Patch, url + "/numbers/" + numberId, new { value = "66" }, added.Headers.ETag!.Tag, contentType: "application/merge-patch+json")), HttpStatusCode.OK);
+        Assert.Equal("66", (await PartiesHost.ReadAsync(changed)).GetProperty("numbers")[0].GetProperty("value").GetString());
+        var removed = await OkAsync(await client.SendAsync(Request(HttpMethod.Delete, url + "/numbers/" + numberId, ifMatch: changed.Headers.ETag!.Tag)), HttpStatusCode.OK);
+        Assert.Equal(0, (await PartiesHost.ReadAsync(removed)).GetProperty("numbers").GetArrayLength());
+
+        var again = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = "LEI1" }, removed.Headers.ETag!.Tag, "n2")));
+        var erased = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, url + "/erase", ifMatch: again.Headers.ETag!.Tag, idempotencyKey: "n3")), HttpStatusCode.OK);
+        Assert.Equal(0, (await PartiesHost.ReadAsync(erased)).GetProperty("numbers").GetArrayLength());
+        var refused = await client.SendAsync(Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = "LEI1" }, erased.Headers.ETag!.Tag, "n4"));
+        Assert.Contains("Parties.Company.Erased", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        var reader = _host.Client(PartiesHost.Reader);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.SendAsync(Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = "L" }, "\"x\"", "n5"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_refused_value_names_its_field_so_a_form_can_show_it_there()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var (id, etag) = await CreateCompanyAsync(client, "Pointed");
+        var url = $"/api/v1/companies/{id}";
+        var tooLong = new string('9', 51);
+
+        async Task PointsAtAsync(string pointer, HttpRequestMessage request)
+        {
+            var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var errors = (await PartiesHost.ReadAsync(response)).GetProperty("errors").EnumerateArray().ToList();
+            Assert.Contains(errors, e => e.TryGetProperty("pointer", out var at) && at.GetString() == pointer);
+        }
+
+        await PointsAtAsync("/value", Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = "" }, etag, "p1"));
+        await PointsAtAsync("/value", Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = tooLong }, etag, "p2"));
+        await PointsAtAsync("/personId", Request(HttpMethod.Post, "/api/v1/companies", new { name = "A", kind = "legalEntity", personId = Guid.NewGuid() }, idempotencyKey: "p3"));
+        await PointsAtAsync("/taxNumber", Request(HttpMethod.Post, "/api/v1/companies", new { name = "A", kind = "legalEntity", taxNumber = tooLong }, idempotencyKey: "p4"));
+        await PointsAtAsync("/registrationNumber", Request(HttpMethod.Post, "/api/v1/companies", new { name = "A", kind = "legalEntity", registrationNumber = tooLong }, idempotencyKey: "p5"));
     }
 }

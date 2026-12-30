@@ -51,6 +51,12 @@ public sealed class AuditTests : IDisposable
         (company, etag) = await SendAsync(client, HttpMethod.Delete, addressUrl, null, etag);
         (company, etag) = await SendAsync(client, HttpMethod.Post, companyUrl + "/addresses", new { type = "postal", line1 = "Cinderpath 3", city = "Hollowmere", country = "CZ" }, etag);
 
+        (company, etag) = await SendAsync(client, HttpMethod.Post, companyUrl + "/numbers", new { type = "other", value = "NUM70000011", country = "CZ", label = "Kestrelpermit" }, etag);
+        var numberUrl = companyUrl + "/numbers/" + company.GetProperty("numbers")[0].GetProperty("id").GetString();
+        (company, etag) = await SendAsync(client, HttpMethod.Patch, numberUrl, new { value = "NUM70000012", label = "Falconpermit" }, etag);
+        (company, etag) = await SendAsync(client, HttpMethod.Delete, numberUrl, null, etag);
+        (company, etag) = await SendAsync(client, HttpMethod.Post, companyUrl + "/numbers", new { type = "vat", value = "NUM70000013", country = "SK" }, etag);
+
         var (person, personTag) = await SendAsync(client, HttpMethod.Post, "/api/v1/people", new { firstName = "Isaveth", lastName = "Quillfeather", title = "Magistra", email = "isaveth@example.com", phone = "+420700000009", note = "Isanote one" });
         var personUrl = "/api/v1/people/" + Id(person);
         (person, personTag) = await SendAsync(client, HttpMethod.Patch, personUrl, new { firstName = "Orsolya", lastName = "Ravenbrook", title = "Doctrix", email = "orsolya@example.com", phone = "+420700000010", note = "Orsonote two" }, personTag);
@@ -70,17 +76,19 @@ public sealed class AuditTests : IDisposable
         [
             "Quillfeather", "Ravenbrook", "REG70000001", "REG70000004", "TAX70000002", "TAX70000005", "+420700000003", "+420700000006", "700000003", "700000006", "Quillnote", "Ravennote",
             "Thistlewood", "Vellum", "Marrowford", "PC70007", "Glenmoor", "Bramblegate", "Cobalt", "Ashenvale", "PC70008", "Fenwick", "Cinderpath", "Hollowmere",
-            "Isaveth", "Orsolya", "Magistra", "Doctrix", "700000009", "700000010", "Isanote", "Orsonote", "Deputy of", "Envoy of",
+            "NUM70000011", "NUM70000012", "NUM70000013", "Kestrelpermit", "Falconpermit", "Isaveth", "Orsolya", "Magistra", "Doctrix", "700000009", "700000010", "Isanote", "Orsonote", "Deputy of", "Envoy of",
         ];
         var leaked = given.Where(v => log.Contains(v, StringComparison.OrdinalIgnoreCase)).ToList();
         Assert.True(leaked.Count == 0, "The audit log holds: " + string.Join(", ", leaked));
 
         // The entry still says which property changed.
-        Assert.Subset(Redacted(entries, "Parties.Company", "create"), Paths("name", "registrationNumber", "taxNumber", "email", "phone", "note"));
+        Assert.Subset(Redacted(entries, "Parties.Company", "create"), Paths("name", "registrationNumber", "taxNumber", "taxKey", "taxClaim", "email", "phone", "note"));
         Assert.Subset(Redacted(entries, "Parties.Company", "update"), Paths("name", "registrationNumber", "taxNumber", "email", "phone", "note"));
         Assert.Subset(Redacted(entries, "Parties.CompanyAddress", "create"), Paths("line1", "line2", "city", "postalCode", "region"));
         Assert.Subset(Redacted(entries, "Parties.CompanyAddress", "update"), Paths("line1", "line2", "city", "postalCode", "region"));
         Assert.Contains(entries, static e => Is(e, "Parties.CompanyAddress", "delete"));
+        Assert.Subset(Redacted(entries, "Parties.CompanyNumber", "create"), Paths("value", "valueKey", "label"));
+        Assert.Subset(Redacted(entries, "Parties.CompanyNumber", "update"), Paths("value", "valueKey", "label"));
         Assert.Subset(Redacted(entries, "Parties.Person", "create"), Paths("firstName", "lastName", "title", "email", "phone", "note"));
         Assert.Subset(Redacted(entries, "Parties.Person", "update"), Paths("firstName", "lastName", "title", "email", "phone", "note"));
         Assert.Subset(Redacted(entries, "Parties.Membership", "create"), Paths("position"));

@@ -63,6 +63,33 @@ public static class PartyText
         return kept.Length == 0 ? null : kept;
     }
 
+    // The VAT prefixes of the member states of the European Union (the ISO code, except EL for Greece) and XI for Northern Ireland.
+    private static readonly string[] VatPrefixes = ["AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES", "FI", "FR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK", "XI"];
+
+    /// <summary>
+    /// The comparison form of a tax (VAT) number (PRD C6): it always starts with the VAT prefix of a country. A number that already begins with the prefix of a member state of the European Union or <c>XI</c>,
+    /// followed by something with a digit (or with <c>GB</c> for a company of the United Kingdom), is its own comparison form; every other one gets the prefix of the company's country in front.
+    /// The number is never changed by this: it is only what two companies are compared by. Null without a number.
+    /// </summary>
+    public static string? TaxKey(string? country, string? number)
+    {
+        if (number is null)
+        {
+            return null;
+        }
+
+        var prefixed = number.Length > 2 && number.AsSpan(2).IndexOfAnyInRange('0', '9') >= 0
+            && (VatPrefixes.Contains(number[..2], StringComparer.Ordinal) || (country == "GB" && number.StartsWith("GB", StringComparison.Ordinal)));
+        return prefixed ? number : (country == "GR" ? "EL" : country) + number;
+    }
+
+    /// <summary>The comparison forms that a searched tax number may stand for, so that a search finds a number with and without its prefix (PRD C6, K1): the text itself, and the text behind each prefix.</summary>
+    public static IReadOnlyList<string> TaxSearchKeys(string number)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        return [number, .. VatPrefixes.Select(prefix => prefix + number), "GB" + number];
+    }
+
     /// <summary>An e-mail address as it is stored and compared: trimmed and lower case. Null when empty.</summary>
     public static string? Email(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
 

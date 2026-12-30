@@ -21,7 +21,7 @@ namespace Eolent.Parties.Application;
 /// <param name="Kind">The kind.</param>
 public sealed record CompanyEventData(Guid CompanyId, string Kind);
 
-/// <summary>The use cases of companies and their addresses (C1 to C4). A use case validates, changes the entity and commits through the unit of work; the Api layer only translates HTTP.</summary>
+/// <summary>The use cases of companies, their addresses and their further numbers (C1 to C4, C6 to C8). A use case validates, changes the entity and commits through the unit of work; the Api layer only translates HTTP.</summary>
 public sealed class CompanyService : ICompanyLookup
 {
     /// <summary>The event type of a new company.</summary>
@@ -42,9 +42,10 @@ public sealed class CompanyService : ICompanyLookup
     private readonly TimeProvider _time;
     private readonly IOutbox _outbox;
     private readonly IPersonStore _people;
+    private readonly IPersonLinkGuard _linkGuard;
 
     /// <summary>Creates the service.</summary>
-    public CompanyService(ICompanyStore store, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, IOutbox outbox, IPersonStore people)
+    public CompanyService(ICompanyStore store, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, IOutbox outbox, IPersonStore people, IPersonLinkGuard linkGuard)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(unit);
@@ -52,6 +53,8 @@ public sealed class CompanyService : ICompanyLookup
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(outbox);
         ArgumentNullException.ThrowIfNull(people);
+        ArgumentNullException.ThrowIfNull(linkGuard);
+        _linkGuard = linkGuard;
         _people = people;
         _store = store;
         _unit = unit;
@@ -85,7 +88,13 @@ public sealed class CompanyService : ICompanyLookup
         var now = _time.GetUtcNow();
         var company = new Company { Id = fixedId ?? _ids.NewId(), CreatedAt = now, UpdatedAt = now };
         draft.ApplyTo(company);
-        await RefuseDuplicatesAsync(company, cancellationToken).ConfigureAwait(false);
+        await RefuseDuplicatesAsync(company, company.TaxKey is not null, cancellationToken).ConfigureAwait(false);
+        company.TaxClaim = company.TaxKey;
+        if (company.PersonId is { } linked)
+        {
+            await CheckPersonLinkAsync(company, linked, cancellationToken).ConfigureAwait(false);
+        }
+
         _store.Add(company);
         Publish(Created, company);
         await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -123,12 +132,22 @@ public sealed class CompanyService : ICompanyLookup
             await CheckPersonLinkAsync(candidate, linked, cancellationToken).ConfigureAwait(false);
         }
 
+        // C6 checks a change of the number or the country. The holder of a number may rewrite it in another spelling of the same comparison form, whatever duplicates it still has.
+        var checkTaxKey = (candidate.TaxNumber, candidate.Country) != (company.TaxNumber, company.Country) && candidate.TaxKey is not null && candidate.TaxKey != company.TaxClaim;
         if ((candidate.RegistrationNumber, candidate.TaxNumber, candidate.Country) != (company.RegistrationNumber, company.TaxNumber, company.Country))
         {
-            await RefuseDuplicatesAsync(candidate, cancellationToken).ConfigureAwait(false);
+            await RefuseDuplicatesAsync(candidate, checkTaxKey, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Who holds the number after this save: a number that passed the check is claimed; a duplicate from before C6 claims its number only when the holder has given it up.
+        var claim = candidate.TaxKey;
+        if (claim is not null && claim != company.TaxClaim && !checkTaxKey && await _store.IsTaxClaimedAsync(claim, company.Id, cancellationToken).ConfigureAwait(false))
+        {
+            claim = null;
         }
 
         draft.ApplyTo(company);
+        company.TaxClaim = claim;
 
         company.UpdatedAt = _time.GetUtcNow();
         Publish(Updated, company);
@@ -233,16 +252,98 @@ public sealed class CompanyService : ICompanyLookup
         await TouchAsync(company, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Adds a further registration number (C8).</summary>
+    public async Task<CompanyNumber> AddNumberAsync(Company company, CreateCompanyNumber request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(company);
+        ArgumentNullException.ThrowIfNull(request);
+        RefuseErased(company);
+        var draft = CompanyNumberDraft.From(request);
+        new CompanyNumberDraftValidator().Validate(draft).ThrowIfInvalid();
+        var number = new CompanyNumber { Id = _ids.NewId(), CompanyId = company.Id, CreatedAt = _time.GetUtcNow() };
+        draft.ApplyTo(number);
+        await RefuseNumberAsync(company, number, cancellationToken).ConfigureAwait(false);
+        company.Numbers.Add(number);
+        _store.AddNumber(number);
+        await TouchAsync(company, cancellationToken).ConfigureAwait(false);
+        return number;
+    }
+
+    /// <summary>Changes a further number with a JSON Merge Patch (C8).</summary>
+    public async Task UpdateNumberAsync(Company company, Guid numberId, MergePatch patch, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(company);
+        ArgumentNullException.ThrowIfNull(patch);
+        RefuseErased(company);
+        var number = company.Numbers.SingleOrDefault(n => n.Id == numberId) ?? throw EolentException.NotFound();
+        patch.ThrowIfInvalid();
+        var draft = CompanyNumberDraft.From(number, patch);
+        new CompanyNumberDraftValidator().Validate(draft).ThrowIfInvalid();
+
+        // The checks run on a copy, so a refused change leaves the number as it was.
+        var candidate = new CompanyNumber { Id = number.Id, CompanyId = company.Id };
+        draft.ApplyTo(candidate);
+        if ((candidate.UniqueScope, candidate.ValueKey) != (number.UniqueScope, number.ValueKey))
+        {
+            await RefuseNumberAsync(company, candidate, cancellationToken).ConfigureAwait(false);
+        }
+
+        draft.ApplyTo(number);
+        await TouchAsync(company, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Removes a further number (C8).</summary>
+    public async Task RemoveNumberAsync(Company company, Guid numberId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(company);
+        RefuseErased(company);
+        var number = company.Numbers.SingleOrDefault(n => n.Id == numberId) ?? throw EolentException.NotFound();
+        company.Numbers.Remove(number);
+        _store.RemoveNumber(number);
+        await TouchAsync(company, cancellationToken).ConfigureAwait(false);
+    }
+
+    // C8: one number of a type and country per company, and a type, country and value once per tenant (not for "other"); a vat number is compared with every tax number (C6).
+    private async Task RefuseNumberAsync(Company company, CompanyNumber number, CancellationToken cancellationToken)
+    {
+        if (number.UniqueScope is not { } scope)
+        {
+            return;
+        }
+
+        if (company.Numbers.Any(n => n.Id != number.Id && n.UniqueScope == scope))
+        {
+            throw new EolentValidationException([new ValidationItem("Parties.Company.NumberTypeExists", "type")]);
+        }
+
+        var code = "Parties.Company.NumberExists";
+        var holder = await _store.FindByNumberAsync(scope, number.ValueKey, number.Id, cancellationToken).ConfigureAwait(false);
+        if (number.Type == CompanyNumberTypes.Vat)
+        {
+            holder ??= await _store.FindByVatKeyAsync(number.ValueKey, company.Id, cancellationToken).ConfigureAwait(false);
+            if (holder is null)
+            {
+                code = "Parties.Company.TaxNumberExists";
+                holder = await _store.FindByTaxKeyAsync(number.ValueKey, company.Id, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        if (holder is { } existing)
+        {
+            throw new EolentValidationException([new ValidationItem(code, "value", null, new Dictionary<string, object?> { ["existingId"] = existing })]);
+        }
+    }
+
     /// <summary>A page of the list.</summary>
-    public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken)
-        => _store.ListAsync(limit, after, includeDeactivated, cancellationToken);
+    public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
+        => _store.ListAsync(limit, after, includeDeactivated, cancellationToken, duplicateTaxNumber);
 
     /// <summary>The companies found by a text, for the list operation (the lookup returns the facts other modules may keep instead).</summary>
-    public Task<IReadOnlyList<Company>> SearchCompaniesAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken)
-        => _store.SearchAsync(text, limit, includeDeactivated, cancellationToken);
+    public Task<IReadOnlyList<Company>> SearchCompaniesAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
+        => _store.SearchAsync(text, limit, includeDeactivated, cancellationToken, duplicateTaxNumber);
 
     /// <summary>How many companies the current tenant has.</summary>
-    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken) => _store.CountAsync(includeDeactivated, cancellationToken);
+    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => _store.CountAsync(includeDeactivated, cancellationToken, duplicateTaxNumber);
 
     /// <inheritdoc />
     public async Task<CompanyInfo?> GetAsync(Guid id, CancellationToken cancellationToken)
@@ -275,14 +376,17 @@ public sealed class CompanyService : ICompanyLookup
     {
         ArgumentNullException.ThrowIfNull(company);
         var addresses = company.Addresses.OrderBy(static a => a.CreatedAt).ThenBy(static a => a.Id).Select(static a => new AddressInfo(a.Id, a.Type, a.Line1, a.Line2, a.City, a.PostalCode, a.Region, a.Country, a.IsPrimary)).ToList();
+        var numbers = company.Numbers.OrderBy(static n => n.CreatedAt).ThenBy(static n => n.Id).Select(static n => new CompanyNumberInfo(n.Id, n.Type, n.Value, n.Country, n.Label)).ToList();
         return new CompanyInfo(
             company.Id, company.Name, company.Kind, company.RegistrationNumber, company.TaxNumber, company.Country, company.Email, company.Language, company.Status, company.IsErased,
-            addresses.FirstOrDefault(static a => a.IsPrimary), [.. addresses.Where(static a => !a.IsPrimary)]);
+            addresses.FirstOrDefault(static a => a.IsPrimary), [.. addresses.Where(static a => !a.IsPrimary)])
+        { Numbers = numbers };
     }
 
-    // C4: the person exists and is not erased, and no other company is linked to them.
+    // C4, C7: the caller may read people; the person exists, is active and is not erased, and no other company is linked to them.
     private async Task CheckPersonLinkAsync(Company company, Guid personId, CancellationToken cancellationToken)
     {
+        await _linkGuard.RequireAsync(cancellationToken).ConfigureAwait(false);
         var person = await _people.GetAsync(personId, cancellationToken).ConfigureAwait(false);
         if (person is null || person.IsErased)
         {
@@ -300,7 +404,8 @@ public sealed class CompanyService : ICompanyLookup
         }
     }
 
-    private async Task RefuseDuplicatesAsync(Company company, CancellationToken cancellationToken)
+    // C3 (the number as written, per country) and, when asked, C6 (the comparison form, across countries): one item for the tax number, naming the company that holds it.
+    private async Task RefuseDuplicatesAsync(Company company, bool checkTaxKey, CancellationToken cancellationToken)
     {
         var items = new List<ValidationItem>();
         if (company.Country is not null && company.RegistrationNumber is not null
@@ -309,8 +414,18 @@ public sealed class CompanyService : ICompanyLookup
             items.Add(new ValidationItem("Parties.Company.RegistrationNumberExists", "registrationNumber", null, new Dictionary<string, object?> { ["existingId"] = sameRegistration }));
         }
 
-        if (company.Country is not null && company.TaxNumber is not null
-            && await _store.FindByTaxNumberAsync(company.Country, company.TaxNumber, company.Id, cancellationToken).ConfigureAwait(false) is { } sameTax)
+        var holder = checkTaxKey ? await _store.FindByTaxKeyAsync(company.TaxKey!, company.Id, cancellationToken).ConfigureAwait(false) : null;
+        if (holder is null && company.Country is not null && company.TaxNumber is not null)
+        {
+            holder = await _store.FindByTaxNumberAsync(company.Country, company.TaxNumber, company.Id, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (holder is null && checkTaxKey)
+        {
+            holder = await _store.FindByVatKeyAsync(company.TaxKey!, company.Id, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (holder is { } sameTax)
         {
             items.Add(new ValidationItem("Parties.Company.TaxNumberExists", "taxNumber", null, new Dictionary<string, object?> { ["existingId"] = sameTax }));
         }

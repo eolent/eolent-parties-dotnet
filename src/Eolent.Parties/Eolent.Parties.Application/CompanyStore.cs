@@ -19,17 +19,17 @@ public sealed record CompanyPage(IReadOnlyList<Company> Items, bool HasMore);
 /// <summary>The persistence the use cases need. The Infrastructure layer implements it; the application layer knows nothing of the database.</summary>
 public interface ICompanyStore
 {
-    /// <summary>One tracked company of the current tenant with its addresses, or null.</summary>
+    /// <summary>One tracked company of the current tenant with its addresses and further numbers, or null.</summary>
     Task<Company?> GetAsync(Guid id, CancellationToken cancellationToken);
 
-    /// <summary>The companies with these ids, with their addresses.</summary>
+    /// <summary>The companies with these ids, with their addresses and further numbers.</summary>
     Task<IReadOnlyList<Company>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The companies whose name contains the text, or whose normalised registration number or tax number equals it, or whose e-mail contains it; at most <paramref name="limit"/>, with their addresses.
+    /// The companies whose name contains the text, or whose normalised registration number or tax number equals it (a tax number with or without its prefix, C6), or whose e-mail contains it; at most <paramref name="limit"/>, with their addresses.
     /// Erased companies never match; deactivated ones only with <paramref name="includeDeactivated"/>.
     /// </summary>
-    Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Company>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false);
 
     /// <summary>The id of another company of the current tenant with this registration number in this country, or null (C3).</summary>
     Task<Guid?> FindByRegistrationNumberAsync(string country, string number, Guid? except, CancellationToken cancellationToken);
@@ -37,14 +37,27 @@ public interface ICompanyStore
     /// <summary>The id of another company of the current tenant with this tax number in this country, or null (C3).</summary>
     Task<Guid?> FindByTaxNumberAsync(string country, string number, Guid? except, CancellationToken cancellationToken);
 
+    /// <summary>The id of another company of the current tenant whose tax number has this comparison form, or null (C6): the one that holds the number when there is one, otherwise the oldest.</summary>
+    Task<Guid?> FindByTaxKeyAsync(string taxKey, Guid? except, CancellationToken cancellationToken);
+
+    /// <summary>Whether another company of the current tenant holds the number with this comparison form (C6).</summary>
+    Task<bool> IsTaxClaimedAsync(string taxKey, Guid except, CancellationToken cancellationToken);
+
+    /// <summary>The id of another company of the current tenant with a further number of type <c>vat</c> whose comparison form this is, or null (C6, C8).</summary>
+    Task<Guid?> FindByVatKeyAsync(string valueKey, Guid except, CancellationToken cancellationToken);
+
+    /// <summary>The id of the company of the current tenant that has another further number with this scope (type and country) and comparison form, or null (C8).</summary>
+    Task<Guid?> FindByNumberAsync(string uniqueScope, string valueKey, Guid exceptNumberId, CancellationToken cancellationToken);
+
     /// <summary>The id of another company of the current tenant linked to this person, or null (C4).</summary>
     Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken);
 
-    /// <summary>A page of the current tenant's companies, newest first, after <paramref name="after"/> when given. Deactivated companies only with <paramref name="includeDeactivated"/>.</summary>
-    Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken);
+    /// <summary>A page of the current tenant's companies, newest first, after <paramref name="after"/> when given. Deactivated companies only with <paramref name="includeDeactivated"/>.
+    /// With <paramref name="duplicateTaxNumber"/>, only those whose tax number has the comparison form of another company's (C6).</summary>
+    Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false);
 
     /// <summary>How many companies the current tenant has: the total of a list that was asked for it.</summary>
-    Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken);
+    Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false);
 
     /// <summary>Starts tracking a new company; the unit of work saves it.</summary>
     void Add(Company company);
@@ -54,4 +67,10 @@ public interface ICompanyStore
 
     /// <summary>Stops the address from existing; the unit of work saves it.</summary>
     void RemoveAddress(CompanyAddress address);
+
+    /// <summary>Starts tracking a new further number; the unit of work saves it.</summary>
+    void AddNumber(CompanyNumber number);
+
+    /// <summary>Stops the further number from existing; the unit of work saves it.</summary>
+    void RemoveNumber(CompanyNumber number);
 }

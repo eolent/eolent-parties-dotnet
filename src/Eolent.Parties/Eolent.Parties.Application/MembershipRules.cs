@@ -33,7 +33,7 @@ public sealed class CreateMembershipValidator : AbstractValidator<CreateMembersh
         RuleFor(static m => m.RelationshipNameId).NotNull();
         RuleFor(static m => m.ValidFrom).NotNull();
         RuleFor(static m => m.Position).MaximumLength(100);
-        RuleFor(static m => m).Must(static m => m.ValidTo is null || m.ValidFrom is null || m.ValidTo >= m.ValidFrom).WithName("validTo").WithMessage("validTo is before validFrom");
+        RuleFor(static m => m).Must(static m => m.ValidTo is null || m.ValidFrom is null || m.ValidTo >= m.ValidFrom).OverridePropertyName("validTo").WithMessage("validTo is before validFrom");
         RuleFor(static m => m.ReportsToMembershipId).Must(static r => r != Guid.Empty);
     }
 }

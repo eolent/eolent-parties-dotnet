@@ -118,13 +118,15 @@ public sealed class ErasureTests
         public Fixture(bool migrationAllowed = true)
         {
             People.Linked = id => Companies.Rows.FirstOrDefault(c => c.PersonId == id)?.Id;
-            Service = new ErasureService(Companies, People, Erasures, new Hasher(), Unit, TimeProvider.System, Events);
+            Service = new ErasureService(Companies, People, Erasures, new Hasher(), Unit, TimeProvider.System, Events, Memberships);
             Migration = new MigrationService(new Legacy(Companies, People), Erasures, new Hasher(), new Guard(migrationAllowed), Unit);
         }
 
         public CompanyServiceTests.MemoryStore Companies { get; } = new();
 
         public PersonServiceTests.MemoryPeople People { get; } = new();
+
+        public MembershipServiceTests.MemoryMemberships Memberships { get; } = new();
 
         public Erasures Erasures { get; } = new();
 
@@ -248,6 +250,55 @@ public sealed class ErasureTests
         await f.Service.ErasePersonAsync(person, CancellationToken.None);
         Assert.Equal(events, f.Events.Types.Count);
         Assert.Equal(2, f.Erasures.Tombstones.Count);
+    }
+
+    private static Membership Membership(Guid person, string? position, DateOnly? validTo = null)
+        => new() { Id = Guid.CreateVersion7(), CompanyId = Guid.CreateVersion7(), PersonId = person, ValidFrom = new DateOnly(2020, 1, 1), ValidTo = validTo, Position = position, ReportsToMembershipId = Guid.CreateVersion7() };
+
+    [Theory]
+    [Trait("requirement", "D6")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Erasing_a_person_clears_the_position_of_their_memberships_current_and_ended_also_through_the_linked_company(bool throughTheCompany)
+    {
+        var f = new Fixture();
+        var person = f.AddPerson();
+        var company = f.AddCompany(CompanyKinds.NaturalPerson, person);
+        var current = Membership(person.Id, "Deputy of Jane");
+        var ended = Membership(person.Id, "Head", new DateOnly(2021, 1, 1));
+        var without = Membership(person.Id, null);
+        var others = Membership(Guid.CreateVersion7(), "Deputy of Jan Nowak");
+        f.Memberships.Rows.AddRange([current, ended, without, others]);
+        var manager = current.ReportsToMembershipId;
+
+        if (throughTheCompany)
+        {
+            await f.Service.EraseCompanyAsync(company, CancellationToken.None);
+        }
+        else
+        {
+            await f.Service.ErasePersonAsync(person, CancellationToken.None);
+        }
+
+        Assert.Null(current.Position);
+        Assert.Null(ended.Position);
+        Assert.Equal((new DateOnly(2021, 1, 1), manager), (ended.ValidTo, current.ReportsToMembershipId));
+        Assert.Equal("Deputy of Jan Nowak", others.Position);
+        Assert.Equal(2, f.Events.Types.Count(static t => t == "parties.membership.updated"));
+        Assert.Equal(1, f.Unit.Commits);
+    }
+
+    [Fact]
+    [Trait("requirement", "D6")]
+    public async Task Erasing_a_company_of_a_legal_entity_changes_no_position()
+    {
+        var f = new Fixture();
+        var company = f.AddCompany(CompanyKinds.LegalEntity);
+        var membership = Membership(f.AddPerson().Id, "Head");
+        membership.CompanyId = company.Id;
+        f.Memberships.Rows.Add(membership);
+        await f.Service.EraseCompanyAsync(company, CancellationToken.None);
+        Assert.Equal("Head", membership.Position);
     }
 
     [Fact]

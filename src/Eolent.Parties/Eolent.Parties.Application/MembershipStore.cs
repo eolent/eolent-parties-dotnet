@@ -32,6 +32,9 @@ public interface IMembershipStore
     /// <summary>Every membership of a company, the whole history, not tracked (the hierarchy and the loop check read the tree from it).</summary>
     Task<IReadOnlyList<Membership>> ListForCompanyAsync(Guid companyId, CancellationToken cancellationToken);
 
+    /// <summary>The memberships of a person that have a position, current and ended, tracked: erasure clears it (D6).</summary>
+    Task<IReadOnlyList<Membership>> GetPositionedAsync(Guid personId, CancellationToken cancellationToken);
+
     /// <summary>Every membership of a person, not tracked.</summary>
     Task<IReadOnlyList<Membership>> ListForPersonAsync(Guid personId, CancellationToken cancellationToken);
 
