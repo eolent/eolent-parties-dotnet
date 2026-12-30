@@ -441,6 +441,25 @@ public sealed class MembershipServiceTests
 
     [Fact]
     [Trait("requirement", "M6")]
+    public async Task Nobody_is_put_or_kept_under_a_membership_that_ends_before_theirs()
+    {
+        var f = new Fixture();
+        var boss = await f.LinkAsync(f.AddPerson("Anna", "A"), "owner");
+        await f.Service.EndAsync(boss, new EndMembership(new DateOnly(2026, 6, 30)), CancellationToken.None);
+        var bob = f.AddPerson("Bob", "B");
+        async Task EndedAsync(Func<Task> work) => Assert.Equal("Parties.Membership.ManagerEnded", Assert.Single((await RefusedAsync(work)).Items).Code);
+
+        await EndedAsync(() => f.LinkAsync(bob, "employee", "2026-01-01", reportsTo: boss.Id));
+        await EndedAsync(() => f.LinkAsync(bob, "employee", "2026-01-01", "2026-07-01", boss.Id));
+        var report = await f.LinkAsync(bob, "employee", "2026-01-01", "2026-06-30", boss.Id);
+        await EndedAsync(() => f.Service.EndAsync(report, new EndMembership(new DateOnly(2026, 7, 1)), CancellationToken.None));
+        await EndedAsync(() => f.Service.ReopenAsync(report, CancellationToken.None));
+        await f.Service.EndAsync(report, new EndMembership(new DateOnly(2026, 5, 31)), CancellationToken.None);
+        Assert.Equal(new DateOnly(2026, 5, 31), report.ValidTo);
+    }
+
+    [Fact]
+    [Trait("requirement", "M6")]
     public async Task Reopening_a_membership_needs_the_overlap_rule_to_hold_again()
     {
         var f = new Fixture();

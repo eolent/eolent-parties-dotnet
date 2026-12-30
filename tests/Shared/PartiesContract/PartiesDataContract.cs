@@ -535,6 +535,78 @@ public abstract class PartiesDataContract
     }
 
     [Fact]
+    [Trait("requirement", "X3")]
+    [Trait("requirement", "M6")]
+    public async Task A_manager_ended_while_a_report_is_added_under_them_leaves_no_orphan()
+    {
+        var database = Guid.NewGuid().ToString();
+        using var _ = AmbientTenantContext.Use(TenantA);
+        var now = DateTimeOffset.UtcNow;
+        var role = new RelationshipName { Id = Guid.CreateVersion7(), Code = "employee", CreatedAt = now, UpdatedAt = now };
+        await using (var db = Context(database))
+        {
+            db.Add(role);
+            await db.SaveChangesAsync();
+        }
+
+        static MembershipService Service(PartiesContext db)
+        {
+            var unit = RealUnit(db);
+            var names = new RelationshipNameService(new EfRelationshipNameStore(db), unit, new NewIds(), TimeProvider.System);
+            return new(new EfMembershipStore(db), new EfCompanyStore(db), new EfPersonStore(db), new EfRelationshipNameStore(db), names, unit, new NewIds(), TimeProvider.System, new Quiet());
+        }
+
+        async Task<Exception?> TryAsync(Func<MembershipService, Task> work)
+        {
+            await using var db = Context(database);
+            try
+            {
+                await work(Service(db));
+                return null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        }
+
+        for (var round = 0; round < 5; round++)
+        {
+            var acme = NewCompany($"Acme {round}");
+            var boss = NewPerson("Boss", $"B{round}");
+            var report = NewPerson("Under", $"R{round}");
+            await using (var db = Context(database))
+            {
+                db.AddRange(acme, boss, report);
+                await db.SaveChangesAsync();
+            }
+
+            Guid manager;
+            await using (var db = Context(database))
+            {
+                manager = (await Service(db).CreateAsync(new CreateMembership(acme.Id, boss.Id, role.Id, new DateOnly(2026, 1, 1)), CancellationToken.None)).Id;
+            }
+
+            var results = await Task.WhenAll(
+                // As the end operation runs it: read, change and commit in one serialisable transaction.
+                TryAsync(s => s.InSerializableAsync(
+                    async token =>
+                    {
+                        await s.EndAsync(await s.GetRequiredAsync(manager, token), new EndMembership(new DateOnly(2026, 6, 30)), token);
+                        return true;
+                    },
+                    CancellationToken.None)),
+                TryAsync(s => s.CreateAsync(new CreateMembership(acme.Id, report.Id, role.Id, new DateOnly(2026, 1, 1), ReportsToMembershipId: manager), CancellationToken.None)));
+
+            // One of the two does it and the other is refused by the rule, or told to try again; never both.
+            Assert.Single(results, static r => r is null);
+            Assert.All(results.Where(static r => r is not null), r => Assert.True(
+                r is Eolent.Kernel.Errors.EolentValidationException v && v.Items.Any(i => i.Code is "Parties.Membership.HasCurrentSubordinates" or "Parties.Membership.ManagerEnded") || r is Eolent.Kernel.Errors.EolentUnavailableException,
+                $"unexpected: {r}"));
+        }
+    }
+
+    [Fact]
     [Trait("requirement", "X4")]
     public async Task Companies_created_with_the_same_registration_number_at_once_answer_all_but_one_with_the_validation_error()
     {
