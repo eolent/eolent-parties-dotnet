@@ -34,6 +34,7 @@ Audit entries written by earlier versions are not changed: the log is append-onl
 
 ### Changed
 
+- **Nobody is put or kept under a membership that ends before theirs** (PRD M6). Creating a membership under an ended manager, changing the manager to one, ending the report later than its manager or reopening it left it in force under a membership that is not; each is refused with `Parties.Membership.ManagerEnded`. Reports that are already so stay as they are. **Calls that were accepted before are refused**, so an integration that writes memberships handles the new code.
 - **Erasing a person clears the position of their memberships**, current and ended, also when the person is erased through the linked company (PRD D6), and publishes `parties.membership.updated` for each. A position can no longer be written on a membership of an erased person (`Parties.Person.Erased`, field `position`). The erase operations run in a serialisable transaction, and `ErasureService` takes an `IMembershipStore`; a custom one implements `GetPositionedAsync`.
 - **Linking a company to a person needs `Parties.People.Read`** besides the permission of the company operation, on a create and on a change. Grant it to whoever links.
 - `CreateCompany` and `NewCompany` have a new last parameter `PersonId`, `CompanyResponse` a new property, and `CompanyService` takes an `IPersonLinkGuard`.
