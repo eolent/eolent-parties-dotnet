@@ -14,7 +14,7 @@ namespace Eolent.Parties.Api;
 
 /// <summary>
 /// The import of companies and of people (hub spec/import.md, ADR 0041). The kernel does the work; this says what a row is: the body of the ordinary create, made by the ordinary use case, so every rule of a
-/// create holds for every row, also between two rows of one request. Addresses, further numbers and memberships are not properties of a create, so a row cannot say them.
+/// create holds for every row, also between two rows of one request. A create takes one address, so a row can say that one; further addresses, further numbers and memberships are not properties of a create.
 /// </summary>
 internal static class PartiesImports
 {
