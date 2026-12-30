@@ -1,0 +1,64 @@
+using System;
+using Eolent.Kernel.Load;
+using Eolent.Parties.Application;
+using Eolent.Parties.Domain;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Eolent.Parties.Load;
+
+/// <summary>Registers, in a load program that has the Parties module, how its records are written.</summary>
+public static class PartiesLoadWriters
+{
+    /// <summary>
+    /// The writers of <c>Parties.Company</c>, <c>Parties.CompanyAddress</c>, <c>Parties.Person</c>, <c>Parties.RelationshipName</c> and <c>Parties.Membership</c>. Call it after <c>AddEolentLoad</c>.
+    /// </summary>
+    public static IServiceCollection AddPartiesLoadWriters(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddScoped<PartiesLoading>();
+        services.AddEolentLoadWriter(new LoadWriter<LoadCompany>
+        {
+            Module = "parties",
+            Entity = "Company",
+            RecordType = typeof(Company),
+            MayMark = PartiesLoading.CompanyMarks,
+            Create = static (s, request, record, ct) => Loading(s).CreateCompanyAsync(request, record.LegacyId, record.Mark, ct),
+            Update = static (s, request, record, ct) => Loading(s).UpdateCompanyAsync(record.Id, request, record.Mark, ct),
+        });
+        services.AddEolentLoadWriter(new LoadWriter<LoadAddress>
+        {
+            Module = "parties",
+            Entity = "CompanyAddress",
+            RecordType = typeof(CompanyAddress),
+            Create = static (s, request, record, ct) => Loading(s).CreateAddressAsync(request, ct),
+        });
+        services.AddEolentLoadWriter(new LoadWriter<LoadPerson>
+        {
+            Module = "parties",
+            Entity = "Person",
+            RecordType = typeof(Person),
+            MayMark = PartiesLoading.PersonMarks,
+            Create = static (s, request, record, ct) => Loading(s).CreatePersonAsync(request, record.LegacyId, record.Mark, ct),
+            Update = static (s, request, record, ct) => Loading(s).UpdatePersonAsync(record.Id, request, record.Mark, ct),
+        });
+        services.AddEolentLoadWriter(new LoadWriter<LoadRelationshipName>
+        {
+            Module = "parties",
+            Entity = "RelationshipName",
+            RecordType = typeof(RelationshipName),
+            Create = static (s, request, record, ct) => Loading(s).CreateRelationshipNameAsync(request, record.LegacyId, ct),
+        });
+        services.AddEolentLoadWriter(new LoadWriter<LoadMembership>
+        {
+            Module = "parties",
+            Entity = "Membership",
+            RecordType = typeof(Membership),
+            MayMark = PartiesLoading.MembershipMarks,
+            Create = static (s, request, record, ct) => Loading(s).CreateMembershipAsync(request, record.LegacyId, record.Mark, ct),
+            Update = static (s, request, record, ct) => Loading(s).UpdateMembershipAsync(record.Id, request, record.Mark, ct),
+        });
+        return services;
+    }
+
+    private static PartiesLoading Loading(IServiceProvider services) => services.GetRequiredService<PartiesLoading>();
+}

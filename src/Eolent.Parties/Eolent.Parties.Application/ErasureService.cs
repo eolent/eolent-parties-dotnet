@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Eolent.Kernel.Loading;
 using Eolent.Kernel.Outbox;
 using Eolent.Kernel.Persistence;
 using Eolent.Parties.Domain;
@@ -46,9 +48,10 @@ public sealed class ErasureService
     private readonly IUnitOfWork _unit;
     private readonly TimeProvider _time;
     private readonly IOutbox _outbox;
+    private readonly IReadOnlyList<ILoadErasure> _loads;
 
     /// <summary>Creates the service.</summary>
-    public ErasureService(ICompanyStore companies, IPersonStore people, IErasureStore erasure, ILegacyKeyHasher hasher, IUnitOfWork unit, TimeProvider time, IOutbox outbox, IMembershipStore memberships)
+    public ErasureService(ICompanyStore companies, IPersonStore people, IErasureStore erasure, ILegacyKeyHasher hasher, IUnitOfWork unit, TimeProvider time, IOutbox outbox, IMembershipStore memberships, IEnumerable<ILoadErasure>? loads = null)
     {
         ArgumentNullException.ThrowIfNull(companies);
         ArgumentNullException.ThrowIfNull(people);
@@ -66,6 +69,7 @@ public sealed class ErasureService
         _unit = unit;
         _time = time;
         _outbox = outbox;
+        _loads = loads?.ToList() ?? [];
     }
 
     /// <summary>The event type of an erased company.</summary>
@@ -107,8 +111,10 @@ public sealed class ErasureService
             company.Name = "Erased company " + Short(company.Id);
             (company.RegistrationNumber, company.TaxNumber, company.Email, company.Phone, company.Language, company.Note, company.LegacyId) = (null, null, null, null, null, null, null);
             (company.TaxKey, company.TaxClaim) = (null, null);
+            await ForgetLoadedAsync("Parties.Company", company.Id, cancellationToken).ConfigureAwait(false);
             foreach (var address in company.Addresses.ToList())
             {
+                await ForgetLoadedAsync("Parties.CompanyAddress", address.Id, cancellationToken).ConfigureAwait(false);
                 company.Addresses.Remove(address);
                 _companies.RemoveAddress(address);
             }
@@ -128,6 +134,7 @@ public sealed class ErasureService
         if (person is { IsErased: false })
         {
             await TombstoneAsync(LegacyEntityTypes.Person, person.LegacyId, now, cancellationToken).ConfigureAwait(false);
+            await ForgetLoadedAsync("Parties.Person", person.Id, cancellationToken).ConfigureAwait(false);
             person.FirstName = "Erased";
             person.LastName = "person " + Short(person.Id);
             (person.Title, person.Email, person.Phone, person.Language, person.Note, person.LegacyId) = (null, null, null, null, null, null);
@@ -156,6 +163,15 @@ public sealed class ErasureService
             membership.Position = null;
             membership.UpdatedAt = now;
             _outbox.Publish(MembershipService.Updated, new MembershipEventData(membership.Id, membership.CompanyId, membership.PersonId), membership.Id.ToString());
+        }
+    }
+
+    // What a load wrote from an old record is never loaded again after its erasure (hub spec/load.md section 9.3).
+    private async Task ForgetLoadedAsync(string entity, Guid id, CancellationToken cancellationToken)
+    {
+        foreach (var load in _loads)
+        {
+            await load.ForgetAsync(entity, id, cancellationToken).ConfigureAwait(false);
         }
     }
 
