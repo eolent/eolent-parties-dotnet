@@ -72,7 +72,7 @@ public sealed partial class CompanyNumberDraftValidator : AbstractValidator<Comp
     public CompanyNumberDraftValidator()
     {
         RuleFor(static n => n.Type).NotEmpty().Must(static t => t is not null && CompanyNumberTypes.All.Contains(t)).WithMessage("type is not one of the number types");
-        RuleFor(static n => PartyText.Number(n.Value)).NotEmpty().MaximumLength(50).WithName("value");
+        RuleFor(static n => PartyText.Number(n.Value)).NotEmpty().MaximumLength(50).OverridePropertyName("value");
         RuleFor(static n => n.Country).Must(static c => c is null || CountryCode().IsMatch(c.Trim())).WithMessage("country is an ISO 3166-1 alpha-2 code");
         RuleFor(static n => n.Country).NotEmpty().When(static n => CompanyNumberTypes.HasCountry(n.Type)).WithMessage("country is required for this type");
         RuleFor(static n => n.Country).Empty().When(static n => !CompanyNumberTypes.HasCountry(n.Type)).WithMessage("lei and gln have no country");

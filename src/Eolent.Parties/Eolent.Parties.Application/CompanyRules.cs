@@ -112,8 +112,8 @@ public sealed partial class CompanyDraftValidator : AbstractValidator<CompanyDra
     {
         RuleFor(static c => c.Name).NotEmpty().MaximumLength(NameLength);
         RuleFor(static c => c.Kind).NotEmpty().Must(static k => k is not null && CompanyKinds.All.Contains(k)).WithMessage("kind must be legalEntity or naturalPerson");
-        RuleFor(static c => PartyText.Number(c.RegistrationNumber)).MaximumLength(50).WithName("registrationNumber");
-        RuleFor(static c => PartyText.Number(c.TaxNumber)).MaximumLength(50).WithName("taxNumber");
+        RuleFor(static c => PartyText.Number(c.RegistrationNumber)).MaximumLength(50).OverridePropertyName("registrationNumber");
+        RuleFor(static c => PartyText.Number(c.TaxNumber)).MaximumLength(50).OverridePropertyName("taxNumber");
         RuleFor(static c => c.Country).Must(static c => c is null || CountryCode().IsMatch(c.Trim())).WithMessage("country is an ISO 3166-1 alpha-2 code");
         RuleFor(static c => c.Country).NotEmpty().When(static c => PartyText.Number(c.RegistrationNumber) is not null || PartyText.Number(c.TaxNumber) is not null)
             .WithMessage("country is required when a registration or tax number is given");
@@ -122,7 +122,7 @@ public sealed partial class CompanyDraftValidator : AbstractValidator<CompanyDra
         RuleFor(static c => c.Language).MaximumLength(10);
         RuleFor(static c => c.Note).MaximumLength(2000);
         RuleFor(static c => c.PersonId).Must(static p => p is null || Guid.TryParse(p, out _)).WithMessage("personId is not an identifier");
-        RuleFor(static c => c).Must(static c => c.PersonId is null || c.Kind == CompanyKinds.NaturalPerson).WithName("personId")
+        RuleFor(static c => c).Must(static c => c.PersonId is null || c.Kind == CompanyKinds.NaturalPerson).OverridePropertyName("personId")
             .WithMessage("only a company of kind naturalPerson is linked to a person");
     }
 

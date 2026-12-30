@@ -483,4 +483,27 @@ public sealed class HttpTests : IDisposable
         var reader = _host.Client(PartiesHost.Reader);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.SendAsync(Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = "L" }, "\"x\"", "n5"))).StatusCode);
     }
+
+    [Fact]
+    public async Task A_refused_value_names_its_field_so_a_form_can_show_it_there()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var (id, etag) = await CreateCompanyAsync(client, "Pointed");
+        var url = $"/api/v1/companies/{id}";
+        var tooLong = new string('9', 51);
+
+        async Task PointsAtAsync(string pointer, HttpRequestMessage request)
+        {
+            var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var errors = (await PartiesHost.ReadAsync(response)).GetProperty("errors").EnumerateArray().ToList();
+            Assert.Contains(errors, e => e.TryGetProperty("pointer", out var at) && at.GetString() == pointer);
+        }
+
+        await PointsAtAsync("/value", Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = "" }, etag, "p1"));
+        await PointsAtAsync("/value", Request(HttpMethod.Post, url + "/numbers", new { type = "lei", value = tooLong }, etag, "p2"));
+        await PointsAtAsync("/personId", Request(HttpMethod.Post, "/api/v1/companies", new { name = "A", kind = "legalEntity", personId = Guid.NewGuid() }, idempotencyKey: "p3"));
+        await PointsAtAsync("/taxNumber", Request(HttpMethod.Post, "/api/v1/companies", new { name = "A", kind = "legalEntity", taxNumber = tooLong }, idempotencyKey: "p4"));
+        await PointsAtAsync("/registrationNumber", Request(HttpMethod.Post, "/api/v1/companies", new { name = "A", kind = "legalEntity", registrationNumber = tooLong }, idempotencyKey: "p5"));
+    }
 }
