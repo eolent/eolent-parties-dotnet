@@ -5,10 +5,10 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Eolent.Kernel.Data.PostgreSql;
-using Eolent.Kernel.Data.SqlServer;
 using Eolent.Kernel.Authorization;
 using Eolent.Kernel.Data;
+using Eolent.Kernel.Data.PostgreSql;
+using Eolent.Kernel.Data.SqlServer;
 using Eolent.Kernel.Load;
 using Eolent.Kernel.Modules;
 using Eolent.Kernel.Tenants;
@@ -221,6 +221,32 @@ public abstract class LoadContract : IDisposable
         Assert.Equal(2, people.Count);
         Assert.DoesNotContain(people, static p => p.FirstName == "Jana");
         Assert.Equal(1, result.Entries.Single(static e => e.Entity == "Parties.Person").Erased);
+    }
+
+    [Fact]
+    [Trait("requirement", "G1")]
+    public async Task A_plan_names_the_numbers_that_are_one_once_they_are_stored()
+    {
+        await using var host = await HostAsync();
+        Write("firms",
+            Firm(1, "Acme", "12 34", "CZ-555"),
+            Firm(2, "Acme again", "1234", "cz 555"),
+            Firm(3, "Dash", "-", "."),
+            Firm(4, "Dot", ".", "-"),
+            Firm(5, "Abroad", "1234", "CZ555", country: "SK"));
+        Write("places");
+        Write("people");
+        Write("roles");
+        Write("jobs");
+
+        var plan = await LoadRunner.PlanAsync(host, new LoadPlanRequest { Mapping = LoadMapping.Parse(Mapping), Source = new FolderLoadSource(_folder), TenantId = Tenant });
+
+        Assert.Equal(
+            ["country+registrationNumber old:firms:1 old:firms:2", "country+taxNumber old:firms:1 old:firms:2"],
+            plan.Repeated.Select(static r => $"{string.Join('+', r.Fields)} {string.Join(' ', r.LegacyIds)}").Order(StringComparer.Ordinal));
+        var result = await RunAsync(host);
+        Assert.Equal(["old:firms:2"], result.Rejected.Select(static r => r.LegacyId));
+        Assert.Equal(1, plan.Entries.Single(static e => e.Entity == "Parties.Company").Rejected);
     }
 
     [Fact]

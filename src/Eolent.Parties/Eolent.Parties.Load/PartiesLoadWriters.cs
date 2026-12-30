@@ -26,6 +26,8 @@ public static class PartiesLoadWriters
             Entity = "Company",
             RecordType = typeof(Company),
             MayMark = PartiesLoading.CompanyMarks,
+            // What a create refuses: the numbers of one country, compared as they are stored.
+            Unique = [SameNumber(nameof(LoadCompany.RegistrationNumber), "Parties.Company.RegistrationNumberExists"), SameNumber(nameof(LoadCompany.TaxNumber), "Parties.Company.TaxNumberExists")],
             Create = static (s, request, record, ct) => Loading(s).CreateCompanyAsync(request, record.LegacyId, record.Mark, ct),
             Update = static (s, request, record, ct) => Loading(s).UpdateCompanyAsync(record.Id, request, record.Mark, ct),
         });
@@ -63,6 +65,9 @@ public static class PartiesLoadWriters
         });
         return services;
     }
+
+    private static LoadUniqueRule SameNumber(string field, string code)
+        => new([nameof(LoadCompany.Country), field], code) { Compare = static value => PartyText.Number(value) ?? string.Empty };
 
     private static PartiesLoading Loading(IServiceProvider services) => services.GetRequiredService<PartiesLoading>();
 }
