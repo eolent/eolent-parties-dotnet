@@ -87,7 +87,7 @@ public sealed class RelationshipNameService
         var code = request.Code!.Trim();
         if (await _store.FindByCodeAsync(code, cancellationToken).ConfigureAwait(false) is { } existing)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.RelationshipName.CodeExists", "code", null, new Dictionary<string, object?> { ["existingId"] = existing })]);
+            throw new EolentValidationException([new ValidationItem("Parties.RelationshipName.CodeExists", "/code", null, new Dictionary<string, object?> { ["existingId"] = existing })]);
         }
 
         var now = _time.GetUtcNow();
@@ -114,7 +114,7 @@ public sealed class RelationshipNameService
         {
             if (string.IsNullOrWhiteSpace(given) || given.Length > 10 || (text is not null && (string.IsNullOrWhiteSpace(text) || text.Length > 100)))
             {
-                throw new EolentValidationException([ValidationItem.Invalid("texts")]);
+                throw new EolentValidationException([ValidationItem.Invalid("/texts")]);
             }
 
             var language = Language(given);
@@ -139,7 +139,7 @@ public sealed class RelationshipNameService
 
         if (after.Count == 0)
         {
-            throw new EolentValidationException([ValidationItem.Required("texts")]);
+            throw new EolentValidationException([ValidationItem.Required("/texts")]);
         }
 
         name.UpdatedAt = _time.GetUtcNow();

@@ -110,7 +110,7 @@ public sealed class CompanyService : ICompanyLookup
     {
         if (company.IsErased)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Company.Erased", "status")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Company.Erased", "/status")]);
         }
     }
 
@@ -175,7 +175,7 @@ public sealed class CompanyService : ICompanyLookup
         ArgumentNullException.ThrowIfNull(company);
         if (company.IsErased)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Company.Erased", "status")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Company.Erased", "/status")]);
         }
 
         if (company.IsActive)
@@ -218,7 +218,7 @@ public sealed class CompanyService : ICompanyLookup
         patch.ThrowIfInvalid();
         if (patch.Get("isPrimary") == "false" && address.IsPrimary)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Address.PrimaryCannotBeCleared", "isPrimary")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Address.PrimaryCannotBeCleared", "/isPrimary")]);
         }
 
         var draft = AddressDraft.From(address, patch);
@@ -313,7 +313,7 @@ public sealed class CompanyService : ICompanyLookup
 
         if (company.Numbers.Any(n => n.Id != number.Id && n.UniqueScope == scope))
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Company.NumberTypeExists", "type")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Company.NumberTypeExists", "/type")]);
         }
 
         var code = "Parties.Company.NumberExists";
@@ -330,7 +330,7 @@ public sealed class CompanyService : ICompanyLookup
 
         if (holder is { } existing)
         {
-            throw new EolentValidationException([new ValidationItem(code, "value", null, new Dictionary<string, object?> { ["existingId"] = existing })]);
+            throw new EolentValidationException([new ValidationItem(code, "/value", null, new Dictionary<string, object?> { ["existingId"] = existing })]);
         }
     }
 
@@ -390,17 +390,17 @@ public sealed class CompanyService : ICompanyLookup
         var person = await _people.GetAsync(personId, cancellationToken).ConfigureAwait(false);
         if (person is null || person.IsErased)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Company.PersonNotFound", "personId")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Company.PersonNotFound", "/personId")]);
         }
 
         if (!person.IsActive)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Company.PersonNotActive", "personId")]);
+            throw new EolentValidationException([new ValidationItem("Parties.Company.PersonNotActive", "/personId")]);
         }
 
         if (await _store.FindByPersonAsync(personId, company.Id, cancellationToken).ConfigureAwait(false) is { } other)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Company.PersonAlreadyLinked", "personId", null, new Dictionary<string, object?> { ["existingId"] = other })]);
+            throw new EolentValidationException([new ValidationItem("Parties.Company.PersonAlreadyLinked", "/personId", null, new Dictionary<string, object?> { ["existingId"] = other })]);
         }
     }
 
@@ -411,7 +411,7 @@ public sealed class CompanyService : ICompanyLookup
         if (company.Country is not null && company.RegistrationNumber is not null
             && await _store.FindByRegistrationNumberAsync(company.Country, company.RegistrationNumber, company.Id, cancellationToken).ConfigureAwait(false) is { } sameRegistration)
         {
-            items.Add(new ValidationItem("Parties.Company.RegistrationNumberExists", "registrationNumber", null, new Dictionary<string, object?> { ["existingId"] = sameRegistration }));
+            items.Add(new ValidationItem("Parties.Company.RegistrationNumberExists", "/registrationNumber", null, new Dictionary<string, object?> { ["existingId"] = sameRegistration }));
         }
 
         var holder = checkTaxKey ? await _store.FindByTaxKeyAsync(company.TaxKey!, company.Id, cancellationToken).ConfigureAwait(false) : null;
@@ -427,7 +427,7 @@ public sealed class CompanyService : ICompanyLookup
 
         if (holder is { } sameTax)
         {
-            items.Add(new ValidationItem("Parties.Company.TaxNumberExists", "taxNumber", null, new Dictionary<string, object?> { ["existingId"] = sameTax }));
+            items.Add(new ValidationItem("Parties.Company.TaxNumberExists", "/taxNumber", null, new Dictionary<string, object?> { ["existingId"] = sameTax }));
         }
 
         if (items.Count > 0)

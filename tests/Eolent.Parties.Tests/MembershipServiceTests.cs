@@ -121,7 +121,7 @@ public sealed class MembershipServiceTests
         static MergePatch Change(string json) => MergePatch.Read(System.Text.Json.JsonDocument.Parse(json).RootElement, MembershipDraft.PatchNames);
 
         var refused = await Assert.ThrowsAsync<EolentValidationException>(() => f.Service.UpdateAsync(membership, Change("""{ "position": "Head" }"""), CancellationToken.None));
-        Assert.Equal(("Parties.Person.Erased", "position"), (Assert.Single(refused.Items).Code, refused.Items[0].BodyPath));
+        Assert.Equal(("Parties.Person.Erased", "/position"), (Assert.Single(refused.Items).Code, refused.Items[0].BodyPath));
         Assert.Null(membership.Position);
 
         await f.Service.UpdateAsync(membership, Change("""{ "position": null, "reportsToMembershipId": null }"""), CancellationToken.None);
