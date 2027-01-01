@@ -44,6 +44,8 @@ public static class PartiesLoadWriters
             Entity = "Person",
             RecordType = typeof(Person),
             MayMark = PartiesLoading.PersonMarks,
+            // The index holds the address as it is stored; old rows that differ only in case or in spaces at the ends are one address.
+            Unique = [new LoadUniqueRule([nameof(LoadPerson.Email)], "Parties.Person.EmailExists") { Compare = static value => PartyText.Email(value) ?? string.Empty }],
             Create = static (s, request, record, ct) => Loading(s).CreatePersonAsync(request, record.LegacyId, record.Mark, ct),
             Update = static (s, request, record, ct) => Loading(s).UpdatePersonAsync(record.Id, request, record.Mark, ct),
         });
@@ -52,6 +54,7 @@ public static class PartiesLoadWriters
             Module = "parties",
             Entity = "RelationshipName",
             RecordType = typeof(RelationshipName),
+            Unique = [new LoadUniqueRule([nameof(LoadRelationshipName.Code)], "Parties.RelationshipName.CodeExists") { Compare = static value => PartyText.Clean(value) ?? string.Empty }],
             Create = static (s, request, record, ct) => Loading(s).CreateRelationshipNameAsync(request, record.LegacyId, ct),
         });
         services.AddEolentLoadWriter(new LoadWriter<LoadMembership>

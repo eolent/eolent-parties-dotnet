@@ -225,7 +225,7 @@ public abstract class LoadContract : IDisposable
 
     [Fact]
     [Trait("requirement", "G1")]
-    public async Task A_plan_names_the_numbers_that_are_one_once_they_are_stored()
+    public async Task A_plan_names_the_values_that_are_one_once_they_are_stored()
     {
         await using var host = await HostAsync();
         Write("firms",
@@ -235,17 +235,19 @@ public abstract class LoadContract : IDisposable
             Firm(4, "Dot", ".", "-"),
             Firm(5, "Abroad", "1234", "CZ555", country: "SK"));
         Write("places");
-        Write("people");
-        Write("roles");
+        Write("people", Person(1, "Jana", "Novak", "Jana@Example.com"), Person(2, "Eva", "Mala", " jana@example.com"));
+        Write("roles", new { id = 1, code = "driver", label = "Driver", lang = "en" }, new { id = 2, code = "driver ", label = "Driver too", lang = "en" });
         Write("jobs");
 
         var plan = await LoadRunner.PlanAsync(host, new LoadPlanRequest { Mapping = LoadMapping.Parse(Mapping), Source = new FolderLoadSource(_folder), TenantId = Tenant });
 
         Assert.Equal(
-            ["country+registrationNumber old:firms:1 old:firms:2", "country+taxNumber old:firms:1 old:firms:2"],
+            ["code old:roles:1 old:roles:2", "country+registrationNumber old:firms:1 old:firms:2", "country+taxNumber old:firms:1 old:firms:2", "email old:people:1 old:people:2"],
             plan.Repeated.Select(static r => $"{string.Join('+', r.Fields)} {string.Join(' ', r.LegacyIds)}").Order(StringComparer.Ordinal));
         var result = await RunAsync(host);
-        Assert.Equal(["old:firms:2"], result.Rejected.Select(static r => r.LegacyId));
+        Assert.Equal(["old:firms:2", "old:people:2", "old:roles:2"], result.Rejected.Select(static r => r.LegacyId).Order(StringComparer.Ordinal));
+        // The plan says the code that the run gives.
+        Assert.Equal(result.Rejected.Where(static r => r.Entity != "Parties.Company").Select(static r => r.Code).Order(StringComparer.Ordinal), plan.Repeated.Where(static r => r.Entity != "Parties.Company").Select(static r => r.Code).Order(StringComparer.Ordinal));
         Assert.Equal(1, plan.Entries.Single(static e => e.Entity == "Parties.Company").Rejected);
     }
 
