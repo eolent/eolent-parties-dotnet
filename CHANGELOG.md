@@ -18,6 +18,8 @@ The migration adds:
 - the table `parties_company_number` (PRD C8);
 - two columns of `parties_company`, `TaxKey` and `TaxClaim`, with a unique index over the tenant and `TaxClaim` and an index over the tenant and `TaxKey` (PRD C6). The data step fills them; companies that share a number stay as they are, the oldest of them holds it.
 
+- three nullable columns of `parties_company`: `TradeName`, `TaxRegime` and `StateRegistration` (PRD C1).
+
 The data steps also clear the position of the memberships of people erased before (PRD D6). Those rows get a new version; no event is published.
 
 Audit entries written by earlier versions are not changed: the log is append-only, so they keep the values they recorded, also those of records that are erased.
@@ -28,6 +30,7 @@ Audit entries written by earlier versions are not changed: the log is append-onl
 
 ### Added
 
+- **A company has a trade name, a tax regime and a state registration** (PRD C1): optional free text on create, change, the answers and `IPartyWriter`; cleared by erasure; their values are not written to the audit log. They are not searched, not part of the lookup and not copied into documents.
 - **One VAT number only once per tenant, however it is written** (PRD C6). Tax numbers are also compared in a form that always starts with a country's VAT prefix (`CZ12345678` and `12345678` of a Czech company are one number). A second company is refused with `Parties.Company.TaxNumberExists` and the first company's id, on a create and on a change of the number or the country; the number is stored and returned as typed. The search finds a tax number with and without its prefix, and `filter[duplicateTaxNumber]=true` on the company list shows the companies that share one from before.
 
 - **Further registration numbers of a company** (PRD C8): `vat`, `tax`, `eori`, `lei`, `gln`, `dataBox` and `other`, with `POST`, `PATCH` and `DELETE` under `/api/v1/companies/{companyId}/numbers` (`Parties.Companies.Update`, `If-Match`). The company response carries `numbers`, `CompanyInfo.Numbers` carries them to other modules, the search finds them, and erasure removes them. New codes: `Parties.Company.NumberExists`, `.NumberTypeExists`, `.NumberRaced`, `.NumberTypeRaced`. A `vat` number is compared with every tax number (C6).

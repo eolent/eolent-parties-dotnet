@@ -33,6 +33,9 @@ public sealed class PartiesModel : IModuleModel
             company.Property(static c => c.Phone).HasMaxLength(50);
             company.Property(static c => c.Language).HasMaxLength(10);
             company.Property(static c => c.Note).HasMaxLength(2000);
+            company.Property(static c => c.TradeName).HasMaxLength(CompanyDraftValidator.NameLength);
+            company.Property(static c => c.TaxRegime).HasMaxLength(50);
+            company.Property(static c => c.StateRegistration).HasMaxLength(50);
             company.Property(static c => c.Status).HasMaxLength(20).IsRequired();
             company.Property(static c => c.LegacyId).HasMaxLength(100);
             company.Ignore(static c => c.IsErased);

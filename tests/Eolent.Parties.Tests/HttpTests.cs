@@ -101,6 +101,19 @@ public sealed class HttpTests : IDisposable
     }
 
     [Fact]
+    [Trait("requirement", "C1")]
+    public async Task A_company_answers_its_trade_name_tax_regime_and_state_registration()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var created = await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", new { name = "Trader", kind = "legalEntity", tradeName = "Shop", taxRegime = "simplified", stateRegistration = "SR-1" }, idempotencyKey: "tf-1"))));
+        Assert.Equal("Shop", created.GetProperty("tradeName").GetString());
+        var id = created.GetProperty("id").GetString();
+        var etag = (await OkAsync(await client.GetAsync($"/api/v1/companies/{id}"), HttpStatusCode.OK)).Headers.ETag!.Tag;
+        var changed = await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Patch, $"/api/v1/companies/{id}", new { taxRegime = "general" }, etag)), HttpStatusCode.OK));
+        Assert.Equal(("Shop", "general", "SR-1"), (changed.GetProperty("tradeName").GetString(), changed.GetProperty("taxRegime").GetString(), changed.GetProperty("stateRegistration").GetString()));
+    }
+
+    [Fact]
     [Trait("requirement", "X1")]
     [Trait("requirement", "C9")]
     public async Task Every_change_reads_a_partial_application_json_body_as_a_merge_patch()
