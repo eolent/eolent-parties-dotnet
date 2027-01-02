@@ -25,6 +25,15 @@ public sealed class Company : ITenantScoped, IVersioned
     /// <summary>The name.</summary>
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>The name the company does business under, when it differs from the name (C1).</summary>
+    public string? TradeName { get; set; }
+
+    /// <summary>The tax regime, free text: the regimes differ from country to country (C1).</summary>
+    public string? TaxRegime { get; set; }
+
+    /// <summary>The number of a registration with a state or region, kept as typed and not unique (C1).</summary>
+    public string? StateRegistration { get; set; }
+
     /// <summary>The company registration number, stored without spaces and separators (<see cref="PartyText.Number"/>).</summary>
     public string? RegistrationNumber { get; set; }
 

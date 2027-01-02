@@ -26,7 +26,10 @@ public sealed record NewPerson(string? FirstName, string? LastName, string? Titl
 /// <param name="Language">The preferred language, a BCP 47 tag.</param>
 /// <param name="Note">A note.</param>
 /// <param name="PersonId">The person who is the same human, only for the kind <c>naturalPerson</c> (C4, C7); it works only when the current principal holds <c>Parties.People.Read</c>.</param>
-public sealed record NewCompany(string? Name, string? Kind, string? RegistrationNumber = null, string? TaxNumber = null, string? Country = null, string? Email = null, string? Phone = null, string? Language = null, string? Note = null, Guid? PersonId = null);
+/// <param name="TradeName">The name the company does business under.</param>
+/// <param name="TaxRegime">The tax regime, free text.</param>
+/// <param name="StateRegistration">The state registration, free text.</param>
+public sealed record NewCompany(string? Name, string? Kind, string? RegistrationNumber = null, string? TaxNumber = null, string? Country = null, string? Email = null, string? Phone = null, string? Language = null, string? Note = null, Guid? PersonId = null, string? TradeName = null, string? TaxRegime = null, string? StateRegistration = null);
 
 /// <summary>The facts for a new membership (PRD K5). The rules are those of the HTTP operation that creates a membership.</summary>
 /// <param name="CompanyId">The company.</param>

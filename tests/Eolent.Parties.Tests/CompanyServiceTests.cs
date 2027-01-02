@@ -176,6 +176,22 @@ public sealed class CompanyServiceTests
     }
 
     [Fact]
+    [Trait("requirement", "C1")]
+    public async Task Trade_name_tax_regime_and_state_registration_are_free_text_that_can_be_changed_and_cleared()
+    {
+        var (service, _, _, _) = Create();
+        var company = await service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity, TradeName: " Acme Tools ", TaxRegime: "simplified", StateRegistration: " 12.345 "), CancellationToken.None);
+        Assert.Equal(("Acme Tools", "simplified", "12.345"), (company.TradeName, company.TaxRegime, company.StateRegistration));
+        var other = await service.CreateAsync(new CreateCompany("Other", CompanyKinds.LegalEntity, StateRegistration: "12.345"), CancellationToken.None);
+        Assert.Equal("12.345", other.StateRegistration);
+        await service.UpdateAsync(company, Patch("""{ "tradeName": "Tools", "taxRegime": null }"""), CancellationToken.None);
+        Assert.Equal(("Tools", (string?)null, "12.345"), (company.TradeName, company.TaxRegime, company.StateRegistration));
+        await RefusedAsync(() => service.CreateAsync(new CreateCompany("X", CompanyKinds.LegalEntity, TradeName: new string('x', 256)), CancellationToken.None));
+        await RefusedAsync(() => service.CreateAsync(new CreateCompany("X", CompanyKinds.LegalEntity, TaxRegime: new string('x', 51)), CancellationToken.None));
+        await RefusedAsync(() => service.CreateAsync(new CreateCompany("X", CompanyKinds.LegalEntity, StateRegistration: new string('x', 51)), CancellationToken.None));
+    }
+
+    [Fact]
     [Trait("requirement", "C3")]
     public async Task A_number_needs_a_country()
     {

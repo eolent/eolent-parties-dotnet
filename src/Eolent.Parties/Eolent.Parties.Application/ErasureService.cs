@@ -107,6 +107,7 @@ public sealed class ErasureService
             company.Name = "Erased company " + Short(company.Id);
             (company.RegistrationNumber, company.TaxNumber, company.Email, company.Phone, company.Language, company.Note, company.LegacyId) = (null, null, null, null, null, null, null);
             (company.TaxKey, company.TaxClaim) = (null, null);
+            (company.TradeName, company.TaxRegime, company.StateRegistration) = (null, null, null);
             foreach (var address in company.Addresses.ToList())
             {
                 company.Addresses.Remove(address);

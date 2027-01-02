@@ -159,6 +159,9 @@ public sealed class ErasureTests
                 Phone = "123",
                 Language = "cs",
                 Note = "n",
+                TradeName = "Nowak Repairs",
+                TaxRegime = "simplified",
+                StateRegistration = "SR-1",
                 PersonId = person?.Id,
                 LegacyId = legacy,
             };
@@ -186,6 +189,9 @@ public sealed class ErasureTests
         Assert.Null(company.Phone);
         Assert.Null(company.Language);
         Assert.Null(company.Note);
+        Assert.Null(company.TradeName);
+        Assert.Null(company.TaxRegime);
+        Assert.Null(company.StateRegistration);
         Assert.Null(company.LegacyId);
         Assert.Empty(company.Addresses);
         Assert.Equal(PartyStatuses.Deactivated, company.Status);
