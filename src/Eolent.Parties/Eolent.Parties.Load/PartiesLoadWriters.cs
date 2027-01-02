@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Eolent.Kernel.Load;
 using Eolent.Parties.Application;
 using Eolent.Parties.Domain;
@@ -26,6 +27,13 @@ public static class PartiesLoadWriters
             Entity = "Company",
             RecordType = typeof(Company),
             MayMark = PartiesLoading.CompanyMarks,
+            // `load check` compares these in the form the module stores them.
+            AsStored = new Dictionary<string, Func<string, string>>
+            {
+                ["registrationNumber"] = static value => PartyText.Number(value) ?? string.Empty,
+                ["taxNumber"] = static value => PartyText.Number(value) ?? string.Empty,
+                ["email"] = static value => PartyText.Email(value) ?? string.Empty,
+            },
             // What a create refuses: the numbers of one country, compared as they are stored.
             Unique = [SameNumber(nameof(LoadCompany.RegistrationNumber), "Parties.Company.RegistrationNumberExists"), SameNumber(nameof(LoadCompany.TaxNumber), "Parties.Company.TaxNumberExists")],
             Create = static (s, request, record, ct) => Loading(s).CreateCompanyAsync(request, record.LegacyId, record.Mark, ct),
@@ -44,6 +52,7 @@ public static class PartiesLoadWriters
             Entity = "Person",
             RecordType = typeof(Person),
             MayMark = PartiesLoading.PersonMarks,
+            AsStored = new Dictionary<string, Func<string, string>> { ["email"] = static value => PartyText.Email(value) ?? string.Empty },
             // The index holds the address as it is stored; old rows that differ only in case or in spaces at the ends are one address.
             Unique = [new LoadUniqueRule([nameof(LoadPerson.Email)], "Parties.Person.EmailExists") { Compare = static value => PartyText.Email(value) ?? string.Empty }],
             Create = static (s, request, record, ct) => Loading(s).CreatePersonAsync(request, record.LegacyId, record.Mark, ct),
