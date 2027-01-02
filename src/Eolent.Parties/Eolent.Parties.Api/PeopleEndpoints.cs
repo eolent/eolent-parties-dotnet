@@ -66,6 +66,7 @@ internal static class PeopleEndpoints
             .EolentOperation(PartiesEndpoints.Module, "partiesPeopleCreate", Tenancy.TenantScoped, "Person", "Create a person. A second person with the same e-mail is refused; one with the same name is refused unless confirmDistinct is true and the caller holds Parties.People.ConfirmDistinct.")
             .Idempotent()
             .Accepts<CreatePerson>("application/json")
+            .Warns()
             .EmitsETag()
             .Produces<PersonResponse>(StatusCodes.Status201Created);
         endpoints.MapGet("/api/v1/people/{personId}", (Func<string, HttpContext, PersonService, IMembershipLookup, Task<IResult>>)GetAsync)
@@ -77,6 +78,7 @@ internal static class PeopleEndpoints
             .RequirePermission("Parties.People.Update")
             .EolentOperation(PartiesEndpoints.Module, "partiesPeopleUpdate", Tenancy.TenantScoped, "Person", "Change a person (JSON Merge Patch); confirmDistinct true confirms a namesake as a different human.")
             .Accepts<PersonPatchBody>("application/merge-patch+json", "application/json")
+            .Warns()
             .RequiresIfMatch()
             .EmitsETag()
             .Produces<PersonResponse>(StatusCodes.Status200OK);
