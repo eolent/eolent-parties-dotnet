@@ -34,6 +34,9 @@ public sealed class PersonServiceTests
         public Task<Guid?> FindByEmailAsync(string email, Guid? except, CancellationToken cancellationToken)
             => Task.FromResult(Rows.FirstOrDefault(r => r.Email == email && r.Id != except)?.Id);
 
+        public Task<IReadOnlyList<(string Email, Guid Id)>> FindByEmailsAsync(IReadOnlyCollection<string> emails, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<(string Email, Guid Id)>>([.. Rows.Where(r => r.Email is not null && emails.Contains(r.Email)).Select(static r => (r.Email!, r.Id))]);
+
         public Task<IReadOnlyList<Person>> FindNamesakesAsync(string nameKey, Guid? except, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<Person>>([.. Rows.Where(r => r.NameKey == nameKey && !r.IsErased && r.Id != except)]);
 

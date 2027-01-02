@@ -42,6 +42,10 @@ The architecture tests (`tests/Eolent.Parties.Tests/ArchitectureTests.cs`, the p
 - A document that must not change after it is issued takes a snapshot of what it needs from other modules (ADR 0009, rule 4).
 - The module ships no migrations: the application owns them (`docs/data-layer.md` of eolent-dotnet).
 
+## Import
+
+`PartiesImports` (Api) declares what a row of an imported company or person is (hub `spec/import.md`); the kernel does the rest. A row is the body of the create request and goes through the create use case, so a new rule of a create holds for imports without a change here. A new property of a create request is a property of a row at once. The key that skips an existing record is the registration number with its country, and the e-mail address of a person. A create that gets an effect outside the unit of work (a message, a file, a call) may not stay importable. The import needs real transactions, so its tests (`ImportContract`) run on PostgreSQL and SQL Server only.
+
 ## What the platform does for you (so you do not write it again)
 
 - **Idempotency**: `.Idempotent()` on an endpoint makes the platform read the `Idempotency-Key`, replay the stored response for a repeat, and refuse a reused key with another body. The claim is saved in the same transaction as the work, which is why a use case must save through `IUnitOfWork.CommitAsync`: an idempotent endpoint whose use case saves any other way is not protected (the platform logs a warning).

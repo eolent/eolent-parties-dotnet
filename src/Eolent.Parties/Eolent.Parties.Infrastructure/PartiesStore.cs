@@ -405,6 +405,13 @@ public sealed class EfPersonStore : IPersonStore
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<(string Email, Guid Id)>> FindByEmailsAsync(IReadOnlyCollection<string> emails, CancellationToken cancellationToken)
+    {
+        var found = await _context.Set<Person>().Where(p => p.Email != null && emails.Contains(p.Email)).Select(static p => new { p.Email, p.Id }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. found.Select(static p => (p.Email!, p.Id))];
+    }
+
+    /// <inheritdoc />
     public async Task<Guid?> FindByEmailAsync(string email, Guid? except, CancellationToken cancellationToken)
         => await _context.Set<Person>().AsNoTracking().Where(p => p.Email == email && p.Id != except).Select(static p => (Guid?)p.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 

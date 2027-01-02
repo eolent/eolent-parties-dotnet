@@ -31,6 +31,9 @@ public interface IPersonStore
     /// <summary>The id of another person of the current tenant with this e-mail address, or null (P3).</summary>
     Task<Guid?> FindByEmailAsync(string email, Guid? except, CancellationToken cancellationToken);
 
+    /// <summary>The people of the current tenant who have one of these e-mail addresses (stored form: trimmed, lower case), each with the address.</summary>
+    Task<IReadOnlyList<(string Email, Guid Id)>> FindByEmailsAsync(IReadOnlyCollection<string> emails, CancellationToken cancellationToken);
+
     /// <summary>The people, not erased, whose normalised full name equals <paramref name="nameKey"/> (P3, M2a).</summary>
     Task<IReadOnlyList<Person>> FindNamesakesAsync(string nameKey, Guid? except, CancellationToken cancellationToken);
 

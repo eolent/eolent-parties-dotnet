@@ -140,6 +140,7 @@ public static class PartiesEndpoints
             .EmitsETag()
             .Produces<CompanyResponse>(StatusCodes.Status200OK);
         MapNumbers(endpoints);
+        PartiesImports.Map(endpoints);
         PeopleEndpoints.Map(endpoints);
         MembershipEndpoints.Map(endpoints);
         return endpoints;
