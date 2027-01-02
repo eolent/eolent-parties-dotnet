@@ -44,7 +44,10 @@ public sealed record CompanyResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     Guid? PersonId,
-    IReadOnlyList<CompanyNumberResponse> Numbers);
+    IReadOnlyList<CompanyNumberResponse> Numbers,
+    string? TradeName,
+    string? TaxRegime,
+    string? StateRegistration);
 
 /// <summary>The envelope of a list (spec/api-conventions.md section 5).</summary>
 public sealed record CompanyListResponse(IReadOnlyList<CompanyResponse> Items, string? NextCursor, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TotalCount = null);
@@ -212,7 +215,7 @@ public static class PartiesEndpoints
     }
 
     /// <summary>The body of a company change, for the OpenAPI description: every property is optional and <c>null</c> clears it.</summary>
-    public sealed record CompanyPatchBody(string? Name, string? Kind, string? RegistrationNumber, string? TaxNumber, string? Country, string? Email, string? Phone, string? Language, string? Note, Guid? PersonId);
+    public sealed record CompanyPatchBody(string? Name, string? Kind, string? RegistrationNumber, string? TaxNumber, string? Country, string? Email, string? Phone, string? Language, string? Note, Guid? PersonId, string? TradeName, string? TaxRegime, string? StateRegistration);
 
     /// <summary>The body of an address change, for the OpenAPI description.</summary>
     public sealed record AddressPatchBody(string? Type, string? Line1, string? Line2, string? City, string? PostalCode, string? Region, string? Country, bool? IsPrimary);
@@ -221,7 +224,8 @@ public static class PartiesEndpoints
         c.Id, c.Name, c.Kind, c.RegistrationNumber, c.TaxNumber, c.Country, c.Email, c.Phone, c.Language, c.Note, c.Status, c.IsErased,
         [.. c.Addresses.OrderBy(static a => a.CreatedAt).ThenBy(static a => a.Id).Select(static a => new AddressResponse(a.Id, a.Type, a.Line1, a.Line2, a.City, a.PostalCode, a.Region, a.Country, a.IsPrimary))],
         c.Version, c.CreatedAt, c.UpdatedAt, c.PersonId,
-        [.. c.Numbers.OrderBy(static n => n.CreatedAt).ThenBy(static n => n.Id).Select(static n => new CompanyNumberResponse(n.Id, n.Type, n.Value, n.Country, n.Label))]);
+        [.. c.Numbers.OrderBy(static n => n.CreatedAt).ThenBy(static n => n.Id).Select(static n => new CompanyNumberResponse(n.Id, n.Type, n.Value, n.Country, n.Label))],
+        c.TradeName, c.TaxRegime, c.StateRegistration);
 
     private static async Task<T> ReadBodyAsync<T>(HttpContext context)
         => await context.Request.ReadFromJsonAsync<T>(context.RequestAborted).ConfigureAwait(false) ?? throw new EolentValidationException([new ValidationItem("Eolent.Validation.Malformed")]);
@@ -362,12 +366,6 @@ public static class PartiesEndpoints
         }
 
         var onlyDuplicates = duplicates[0] == "true";
-        if (request.Search is { } text)
-        {
-            var found = await service.SearchCompaniesAsync(text, request.Limit, includeDeactivated, context.RequestAborted, onlyDuplicates).ConfigureAwait(false);
-            return Results.Json(new CompanyListResponse([.. found.Select(Show)], null));
-        }
-
         CompanyPosition? after = null;
         if (request.Cursor is not null)
         {
@@ -381,8 +379,8 @@ public static class PartiesEndpoints
             after = new CompanyPosition(created, id);
         }
 
-        int? total = request.IncludeTotal ? await service.CountAsync(includeDeactivated, context.RequestAborted, onlyDuplicates).ConfigureAwait(false) : null;
-        var page = await service.ListAsync(request.Limit, after, includeDeactivated, context.RequestAborted, onlyDuplicates).ConfigureAwait(false);
+        int? total = request.IncludeTotal ? await service.CountAsync(includeDeactivated, context.RequestAborted, onlyDuplicates, request.Search).ConfigureAwait(false) : null;
+        var page = await service.ListAsync(request.Limit, after, includeDeactivated, context.RequestAborted, onlyDuplicates, request.Search).ConfigureAwait(false);
         string? next = null;
         if (page.HasMore)
         {

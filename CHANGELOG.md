@@ -18,14 +18,21 @@ The migration adds:
 - the table `parties_company_number` (PRD C8);
 - two columns of `parties_company`, `TaxKey` and `TaxClaim`, with a unique index over the tenant and `TaxClaim` and an index over the tenant and `TaxKey` (PRD C6). The data step fills them; companies that share a number stay as they are, the oldest of them holds it.
 
+- three nullable columns of `parties_company`: `TradeName`, `TaxRegime` and `StateRegistration` (PRD C1).
+
 The data steps also clear the position of the memberships of people erased before (PRD D6). Those rows get a new version; no event is published.
 
 Audit entries written by earlier versions are not changed: the log is append-only, so they keep the values they recorded, also those of records that are erased.
+
+### Changed
+
+- **A search of companies and people says when it is cut.** `q` on `GET /api/v1/companies` and `/people` is now a condition of the list: it pages with `cursor` and `nextCursor`, counts with `includeTotal`, and its matches are ordered as the list is, newest first (before: by name, one page, `nextCursor` always `null`). `ListAsync` and `CountAsync` of the stores and services take the search text; `SearchCompaniesAsync` and `SearchPeopleAsync` of the services are removed. The search of the module's Contracts is as before.
 
 ### Added
 
 - **Import of companies and people** (hub `spec/import.md`, ADR 0041): `POST /api/v1/companies/actions/import` (`Parties.Companies.Import`) and `POST /api/v1/people/actions/import` (`Parties.People.Import`), each with the permission of the create. A row is the body of a create and is made by the same rules, also between two rows of one request; `dryRun` checks and writes nothing. A company that exists with the same registration number in its country, and a person with the same e-mail address, is skipped. A company names its person as `person`, the e-mail address. Further addresses, further numbers and memberships cannot be imported. No migration.
 - **One address on a create of a company** (C2): `POST /api/v1/companies`, and so a row of the import, takes `addressLine1`, `addressLine2`, `addressCity`, `addressPostalCode`, `addressRegion` and `addressCountry`. When any is filled the company gets that address as its primary registered office, in the same transaction; a refusal names the field (`/addressCountry`). Code that constructs `CreateCompany` positionally is unchanged; deconstructing it takes six more values. No migration.
+- **A company has a trade name, a tax regime and a state registration** (PRD C1): optional free text on create, change, the answers and `IPartyWriter`; cleared by erasure; their values are not written to the audit log. They are not searched, not part of the lookup and not copied into documents.
 - **One VAT number only once per tenant, however it is written** (PRD C6). Tax numbers are also compared in a form that always starts with a country's VAT prefix (`CZ12345678` and `12345678` of a Czech company are one number). A second company is refused with `Parties.Company.TaxNumberExists` and the first company's id, on a create and on a change of the number or the country; the number is stored and returned as typed. The search finds a tax number with and without its prefix, and `filter[duplicateTaxNumber]=true` on the company list shows the companies that share one from before.
 
 - **Further registration numbers of a company** (PRD C8): `vat`, `tax`, `eori`, `lei`, `gln`, `dataBox` and `other`, with `POST`, `PATCH` and `DELETE` under `/api/v1/companies/{companyId}/numbers` (`Parties.Companies.Update`, `If-Match`). The company response carries `numbers`, `CompanyInfo.Numbers` carries them to other modules, the search finds them, and erasure removes them. New codes: `Parties.Company.NumberExists`, `.NumberTypeExists`, `.NumberRaced`, `.NumberTypeRaced`. A `vat` number is compared with every tax number (C6).

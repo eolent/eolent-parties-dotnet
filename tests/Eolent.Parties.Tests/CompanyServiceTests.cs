@@ -59,10 +59,10 @@ public sealed class CompanyServiceTests
         public Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken)
             => Task.FromResult(Rows.FirstOrDefault(r => r.PersonId == personId && r.Id != except)?.Id);
 
-        public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
+        public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false, string? search = null)
             => Task.FromResult(new CompanyPage([.. Rows.Where(r => includeDeactivated || r.IsActive).OrderByDescending(static r => r.CreatedAt).Take(limit)], Rows.Count > limit));
 
-        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => Task.FromResult(Rows.Count(r => includeDeactivated || r.IsActive));
+        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false, string? search = null) => Task.FromResult(Rows.Count(r => includeDeactivated || r.IsActive));
 
         public void Add(Company company) => Rows.Add(company);
 
@@ -173,6 +173,22 @@ public sealed class CompanyServiceTests
         await RefusedAsync(() => service.CreateAsync(new CreateCompany("X", CompanyKinds.LegalEntity, Email: "no-at-sign"), CancellationToken.None));
         await RefusedAsync(() => service.CreateAsync(new CreateCompany("X", CompanyKinds.LegalEntity, Note: new string('x', 2001)), CancellationToken.None));
         await RefusedAsync(() => service.CreateAsync(new CreateCompany("X", CompanyKinds.LegalEntity, Country: "CZE"), CancellationToken.None));
+    }
+
+    [Fact]
+    [Trait("requirement", "C1")]
+    public async Task Trade_name_tax_regime_and_state_registration_are_free_text_that_can_be_changed_and_cleared()
+    {
+        var (service, _, _, _) = Create();
+        var company = await service.CreateAsync(new CreateCompany("Acme", CompanyKinds.LegalEntity, TradeName: " Acme Tools ", TaxRegime: "simplified", StateRegistration: " 12.345 "), CancellationToken.None);
+        Assert.Equal(("Acme Tools", "simplified", "12.345"), (company.TradeName, company.TaxRegime, company.StateRegistration));
+        var other = await service.CreateAsync(new CreateCompany("Other", CompanyKinds.LegalEntity, StateRegistration: "12.345"), CancellationToken.None);
+        Assert.Equal("12.345", other.StateRegistration);
+        await service.UpdateAsync(company, Patch("""{ "tradeName": "Tools", "taxRegime": null }"""), CancellationToken.None);
+        Assert.Equal(("Tools", (string?)null, "12.345"), (company.TradeName, company.TaxRegime, company.StateRegistration));
+        await RefusedAsync(() => service.CreateAsync(new CreateCompany("X", CompanyKinds.LegalEntity, TradeName: new string('x', 256)), CancellationToken.None));
+        await RefusedAsync(() => service.CreateAsync(new CreateCompany("X", CompanyKinds.LegalEntity, TaxRegime: new string('x', 51)), CancellationToken.None));
+        await RefusedAsync(() => service.CreateAsync(new CreateCompany("X", CompanyKinds.LegalEntity, StateRegistration: new string('x', 51)), CancellationToken.None));
     }
 
     [Fact]

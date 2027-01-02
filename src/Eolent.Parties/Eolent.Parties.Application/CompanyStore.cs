@@ -53,11 +53,11 @@ public interface ICompanyStore
     Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken);
 
     /// <summary>A page of the current tenant's companies, newest first, after <paramref name="after"/> when given. Deactivated companies only with <paramref name="includeDeactivated"/>.
-    /// With <paramref name="duplicateTaxNumber"/>, only those whose tax number has the comparison form of another company's (C6).</summary>
-    Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false);
+    /// With <paramref name="duplicateTaxNumber"/>, only those whose tax number has the comparison form of another company's (C6). With <paramref name="search"/> (the list's <c>q</c>), only those it finds.</summary>
+    Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false, string? search = null);
 
     /// <summary>How many companies the current tenant has: the total of a list that was asked for it.</summary>
-    Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false);
+    Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false, string? search = null);
 
     /// <summary>Starts tracking a new company; the unit of work saves it.</summary>
     void Add(Company company);

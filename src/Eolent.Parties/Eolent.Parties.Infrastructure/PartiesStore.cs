@@ -33,6 +33,9 @@ public sealed class PartiesModel : IModuleModel
             company.Property(static c => c.Phone).HasMaxLength(50);
             company.Property(static c => c.Language).HasMaxLength(10);
             company.Property(static c => c.Note).HasMaxLength(2000);
+            company.Property(static c => c.TradeName).HasMaxLength(CompanyDraftValidator.NameLength);
+            company.Property(static c => c.TaxRegime).HasMaxLength(50);
+            company.Property(static c => c.StateRegistration).HasMaxLength(50);
             company.Property(static c => c.Status).HasMaxLength(20).IsRequired();
             company.Property(static c => c.LegacyId).HasMaxLength(100);
             company.Ignore(static c => c.IsErased);
@@ -228,25 +231,13 @@ public sealed class EfCompanyStore : ICompanyStore
             return [];
         }
 
-        var number = PartyText.Number(text);
-        var email = PartyText.Email(text);
-        var lower = text.ToLowerInvariant();
-        var taxKeys = number is null ? [] : PartyText.TaxSearchKeys(number).ToList();
-        var query = WithDuplicateTaxNumber(Companies.AsNoTracking().Where(static c => c.ErasedAt == null), duplicateTaxNumber);
+        var query = WithDuplicateTaxNumber(Companies.AsNoTracking(), duplicateTaxNumber);
         if (!includeDeactivated)
         {
             query = query.Where(static c => c.Status == PartyStatuses.Active);
         }
 
-        if (text.Length > 0)
-        {
-#pragma warning disable CA1304, CA1311, CA1862 // ToLower() is what EF translates to the database's lower(); the comparison overloads do not translate. Lower-casing both sides gives the same answer on every database.
-            query = query.Where(c => c.Name.ToLower().Contains(lower) || (number != null && (c.RegistrationNumber == number || c.TaxNumber == number || (c.TaxKey != null && taxKeys.Contains(c.TaxKey))
-                || c.Numbers.Any(n => n.Value == number || (n.Type == CompanyNumberTypes.Vat && taxKeys.Contains(n.ValueKey))))) || (email != null && c.Email != null && c.Email.Contains(email)));
-#pragma warning restore CA1304, CA1311, CA1862
-        }
-
-        return await query.OrderBy(static c => c.Name).ThenBy(static c => c.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return await Matching(query, text).OrderBy(static c => c.Name).ThenBy(static c => c.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -303,10 +294,10 @@ public sealed class EfCompanyStore : ICompanyStore
         => await _context.Set<Company>().AsNoTracking().Where(c => c.PersonId == personId && c.Id != except).Select(static c => (Guid?)c.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
+    public async Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false, string? search = null)
     {
         // Keyset paging: stable under inserts, no offset to skip. The id breaks ties between items of the same instant.
-        var items = WithDuplicateTaxNumber(Companies.AsNoTracking(), duplicateTaxNumber);
+        var items = Matching(WithDuplicateTaxNumber(Companies.AsNoTracking(), duplicateTaxNumber), search);
         if (!includeDeactivated)
         {
             items = items.Where(static c => c.Status == PartyStatuses.Active);
@@ -325,10 +316,34 @@ public sealed class EfCompanyStore : ICompanyStore
     }
 
     /// <inheritdoc />
-    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
+    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false, string? search = null)
     {
-        var items = WithDuplicateTaxNumber(_context.Set<Company>(), duplicateTaxNumber);
+        var items = Matching(WithDuplicateTaxNumber(_context.Set<Company>(), duplicateTaxNumber), search);
         return includeDeactivated ? items.CountAsync(cancellationToken) : items.CountAsync(static c => c.Status == PartyStatuses.Active, cancellationToken);
+    }
+
+    // What `q` means for companies, in one place for the list, its count and the search of other modules: the name contains it, or it is a registration, tax or further number,
+    // or the e-mail contains it. Erased companies are never found. No text is no condition; a blank one matches nothing.
+    private static IQueryable<Company> Matching(IQueryable<Company> query, string? text)
+    {
+        if (text is null)
+        {
+            return query;
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return query.Where(static _ => false);
+        }
+
+        var number = PartyText.Number(text);
+        var email = PartyText.Email(text);
+        var lower = text.ToLowerInvariant();
+        var taxKeys = number is null ? [] : PartyText.TaxSearchKeys(number).ToList();
+#pragma warning disable CA1304, CA1311, CA1862 // ToLower() is what EF translates to the database's lower(); the comparison overloads do not translate. Lower-casing both sides gives the same answer on every database.
+        return query.Where(c => c.ErasedAt == null && (c.Name.ToLower().Contains(lower) || (number != null && (c.RegistrationNumber == number || c.TaxNumber == number || (c.TaxKey != null && taxKeys.Contains(c.TaxKey))
+            || c.Numbers.Any(n => n.Value == number || (n.Type == CompanyNumberTypes.Vat && taxKeys.Contains(n.ValueKey))))) || (email != null && c.Email != null && c.Email.Contains(email))));
+#pragma warning restore CA1304, CA1311, CA1862
     }
 
     /// <inheritdoc />
@@ -380,26 +395,13 @@ public sealed class EfPersonStore : IPersonStore
     public async Task<IReadOnlyList<Person>> SearchAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var query = _context.Set<Person>().AsNoTracking().Where(static p => p.ErasedAt == null);
+        var query = _context.Set<Person>().AsNoTracking();
         if (!includeDeactivated)
         {
             query = query.Where(static p => p.Status == PartyStatuses.Active);
         }
 
-        var email = PartyText.Email(text);
-        var words = PartyText.Plain(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0)
-        {
-            return [];
-        }
-
-        foreach (var word in words)
-        {
-            var w = word;
-            query = query.Where(p => p.NameKey.Contains(w) || (p.Email != null && p.Email.Contains(email!)));
-        }
-
-        return await query.OrderBy(static p => p.LastName).ThenBy(static p => p.FirstName).ThenBy(static p => p.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return await Matching(query, text).OrderBy(static p => p.LastName).ThenBy(static p => p.FirstName).ThenBy(static p => p.Id).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -422,9 +424,9 @@ public sealed class EfPersonStore : IPersonStore
         => await _context.Set<PersonDistinctPair>().AsNoTracking().Where(p => p.PersonAId == personId).Select(static p => p.PersonBId).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async Task<PersonPage> ListAsync(int limit, PersonPosition? after, bool includeDeactivated, CancellationToken cancellationToken)
+    public async Task<PersonPage> ListAsync(int limit, PersonPosition? after, bool includeDeactivated, CancellationToken cancellationToken, string? search = null)
     {
-        IQueryable<Person> items = _context.Set<Person>().AsNoTracking();
+        var items = Matching(_context.Set<Person>().AsNoTracking(), search);
         if (!includeDeactivated)
         {
             items = items.Where(static p => p.Status == PartyStatuses.Active);
@@ -441,8 +443,36 @@ public sealed class EfPersonStore : IPersonStore
     }
 
     /// <inheritdoc />
-    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken)
-        => includeDeactivated ? _context.Set<Person>().CountAsync(cancellationToken) : _context.Set<Person>().CountAsync(static p => p.Status == PartyStatuses.Active, cancellationToken);
+    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, string? search = null)
+    {
+        var items = Matching(_context.Set<Person>(), search);
+        return includeDeactivated ? items.CountAsync(cancellationToken) : items.CountAsync(static p => p.Status == PartyStatuses.Active, cancellationToken);
+    }
+
+    // What `q` means for people: every word of it is in the name (compared without case and accents) or the whole text is in the e-mail. Erased people are never found.
+    private static IQueryable<Person> Matching(IQueryable<Person> query, string? text)
+    {
+        if (text is null)
+        {
+            return query;
+        }
+
+        var email = PartyText.Email(text);
+        var words = PartyText.Plain(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+        {
+            return query.Where(static _ => false);
+        }
+
+        query = query.Where(static p => p.ErasedAt == null);
+        foreach (var word in words)
+        {
+            var w = word;
+            query = query.Where(p => p.NameKey.Contains(w) || (p.Email != null && p.Email.Contains(email!)));
+        }
+
+        return query;
+    }
 
     /// <inheritdoc />
     public async Task<Guid?> FindLinkedCompanyAsync(Guid personId, CancellationToken cancellationToken)
