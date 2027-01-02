@@ -24,13 +24,16 @@ namespace Eolent.Parties.Application;
 /// <param name="AddressPostalCode">The postal code of that address.</param>
 /// <param name="AddressRegion">The region of that address.</param>
 /// <param name="AddressCountry">The country of that address, ISO 3166-1 alpha-2; it is not taken from <paramref name="Country"/>.</param>
-public sealed record CreateCompany(string? Name, string? Kind, string? RegistrationNumber = null, string? TaxNumber = null, string? Country = null, string? Email = null, string? Phone = null, string? Language = null, string? Note = null, Guid? PersonId = null, string? AddressLine1 = null, string? AddressLine2 = null, string? AddressCity = null, string? AddressPostalCode = null, string? AddressRegion = null, string? AddressCountry = null);
+/// <param name="TradeName">The name the company does business under.</param>
+/// <param name="TaxRegime">The tax regime, free text.</param>
+/// <param name="StateRegistration">The state registration, free text.</param>
+public sealed record CreateCompany(string? Name, string? Kind, string? RegistrationNumber = null, string? TaxNumber = null, string? Country = null, string? Email = null, string? Phone = null, string? Language = null, string? Note = null, Guid? PersonId = null, string? AddressLine1 = null, string? AddressLine2 = null, string? AddressCity = null, string? AddressPostalCode = null, string? AddressRegion = null, string? AddressCountry = null, string? TradeName = null, string? TaxRegime = null, string? StateRegistration = null);
 
 /// <summary>The properties of a company that a client can set, before and after a change: one shape for the rules of a creation and of a patch.</summary>
 public sealed class CompanyDraft
 {
     /// <summary>The names a company patch may carry.</summary>
-    public static IReadOnlyList<string> PatchNames { get; } = ["name", "kind", "registrationNumber", "taxNumber", "country", "email", "phone", "language", "note", "personId"];
+    public static IReadOnlyList<string> PatchNames { get; } = ["name", "kind", "registrationNumber", "taxNumber", "country", "email", "phone", "language", "note", "personId", "tradeName", "taxRegime", "stateRegistration"];
 
     /// <summary>The name.</summary>
     public string? Name { get; set; }
@@ -65,11 +68,20 @@ public sealed class CompanyDraft
     /// <summary>The address a creation request carries, or null when it carries none; a patch has no such names.</summary>
     public AddressDraft? Address { get; set; }
 
+    /// <summary>The trade name as given.</summary>
+    public string? TradeName { get; set; }
+
+    /// <summary>The tax regime as given.</summary>
+    public string? TaxRegime { get; set; }
+
+    /// <summary>The state registration as given.</summary>
+    public string? StateRegistration { get; set; }
+
     /// <summary>The draft of a creation request.</summary>
     public static CompanyDraft From(CreateCompany request)
     {
         System.ArgumentNullException.ThrowIfNull(request);
-        return new CompanyDraft { Name = request.Name, Kind = request.Kind, RegistrationNumber = request.RegistrationNumber, TaxNumber = request.TaxNumber, Country = request.Country, Email = request.Email, Phone = request.Phone, Language = request.Language, Note = request.Note, PersonId = request.PersonId?.ToString(), Address = AddressOf(request) };
+        return new CompanyDraft { Name = request.Name, Kind = request.Kind, RegistrationNumber = request.RegistrationNumber, TaxNumber = request.TaxNumber, Country = request.Country, Email = request.Email, Phone = request.Phone, Language = request.Language, Note = request.Note, PersonId = request.PersonId?.ToString(), TradeName = request.TradeName, TaxRegime = request.TaxRegime, StateRegistration = request.StateRegistration, Address = AddressOf(request) };
     }
 
     private static AddressDraft? AddressOf(CreateCompany request)
@@ -97,6 +109,9 @@ public sealed class CompanyDraft
             Language = patch.Apply("language", company.Language),
             Note = patch.Apply("note", company.Note),
             PersonId = patch.Apply("personId", company.PersonId?.ToString()),
+            TradeName = patch.Apply("tradeName", company.TradeName),
+            TaxRegime = patch.Apply("taxRegime", company.TaxRegime),
+            StateRegistration = patch.Apply("stateRegistration", company.StateRegistration),
         };
     }
 
@@ -114,6 +129,9 @@ public sealed class CompanyDraft
         company.Phone = PartyText.Clean(Phone);
         company.Language = PartyText.Clean(Language);
         company.Note = PartyText.Clean(Note);
+        company.TradeName = PartyText.Clean(TradeName);
+        company.TaxRegime = PartyText.Clean(TaxRegime);
+        company.StateRegistration = PartyText.Clean(StateRegistration);
         company.PersonId = Guid.TryParse(PersonId, out var person) ? person : null;
     }
 }
@@ -138,6 +156,9 @@ public sealed partial class CompanyDraftValidator : AbstractValidator<CompanyDra
         RuleFor(static c => c.Phone).MaximumLength(50);
         RuleFor(static c => c.Language).MaximumLength(10);
         RuleFor(static c => c.Note).MaximumLength(2000);
+        RuleFor(static c => c.TradeName).MaximumLength(NameLength);
+        RuleFor(static c => c.TaxRegime).MaximumLength(50);
+        RuleFor(static c => c.StateRegistration).MaximumLength(50);
         RuleFor(static c => c.PersonId).Must(static p => p is null || Guid.TryParse(p, out _)).WithMessage("personId is not an identifier");
         RuleFor(static c => c).Must(static c => c.PersonId is null || c.Kind == CompanyKinds.NaturalPerson).OverridePropertyName("personId")
             .WithMessage("only a company of kind naturalPerson is linked to a person");

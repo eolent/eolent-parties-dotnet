@@ -268,11 +268,12 @@ public sealed class PartiesLoading
         var hasAddress = new[] { request.AddressLine1, request.AddressLine2, request.AddressCity, request.AddressPostalCode, request.AddressRegion }.Any(static part => !string.IsNullOrWhiteSpace(part));
         var draft = CompanyDraft.From(new CreateCompany(
             request.Name, request.Kind ?? CompanyKinds.LegalEntity, request.RegistrationNumber, request.TaxNumber, request.Country, request.Email, request.Phone, request.Language, request.Note, request.PersonId,
-            request.AddressLine1, request.AddressLine2, request.AddressCity, request.AddressPostalCode, request.AddressRegion, hasAddress ? request.AddressCountry : null));
+            request.AddressLine1, request.AddressLine2, request.AddressCity, request.AddressPostalCode, request.AddressRegion, hasAddress ? request.AddressCountry : null,
+            TradeName: request.TradeName, TaxRegime: request.TaxRegime, StateRegistration: request.StateRegistration));
 
         // What is doubtful but can be stored is taken out of the copy that the ordinary rules judge, and marked.
         var doubtful = new List<(string Code, string Field)>();
-        var judged = CompanyDraft.From(new CreateCompany(draft.Name, draft.Kind, draft.RegistrationNumber, draft.TaxNumber, draft.Country, draft.Email, draft.Phone, draft.Language, draft.Note, request.PersonId));
+        var judged = CompanyDraft.From(new CreateCompany(draft.Name, draft.Kind, draft.RegistrationNumber, draft.TaxNumber, draft.Country, draft.Email, draft.Phone, draft.Language, draft.Note, request.PersonId, TradeName: draft.TradeName, TaxRegime: draft.TaxRegime, StateRegistration: draft.StateRegistration));
         judged.Address = draft.Address;
         if (draft.Email is { } email && !email.Contains('@', StringComparison.Ordinal))
         {

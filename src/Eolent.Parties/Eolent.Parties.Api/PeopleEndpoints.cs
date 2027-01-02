@@ -203,12 +203,6 @@ internal static class PeopleEndpoints
             throw new EolentValidationException([ValidationItem.InvalidParameter("filter[status]")]);
         }
 
-        if (request.Search is { } text)
-        {
-            var found = await service.SearchPeopleAsync(text, request.Limit, includeDeactivated, context.RequestAborted).ConfigureAwait(false);
-            return Results.Json(new PersonListResponse(await ShowAllAsync(found, service, memberships, context.RequestAborted).ConfigureAwait(false), null));
-        }
-
         PersonPosition? after = null;
         if (request.Cursor is not null)
         {
@@ -222,8 +216,8 @@ internal static class PeopleEndpoints
             after = new PersonPosition(created, id);
         }
 
-        int? total = request.IncludeTotal ? await service.CountAsync(includeDeactivated, context.RequestAborted).ConfigureAwait(false) : null;
-        var page = await service.ListAsync(request.Limit, after, includeDeactivated, context.RequestAborted).ConfigureAwait(false);
+        int? total = request.IncludeTotal ? await service.CountAsync(includeDeactivated, context.RequestAborted, request.Search).ConfigureAwait(false) : null;
+        var page = await service.ListAsync(request.Limit, after, includeDeactivated, context.RequestAborted, request.Search).ConfigureAwait(false);
         string? next = null;
         if (page.HasMore)
         {

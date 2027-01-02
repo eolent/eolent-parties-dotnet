@@ -6,7 +6,7 @@ namespace Eolent.Parties.Application;
 public sealed record LoadCompany(
     string? Name, string? Kind = null, string? RegistrationNumber = null, string? TaxNumber = null, string? Country = null, string? Email = null, string? Phone = null, string? Language = null, string? Note = null,
     Guid? PersonId = null, string? AddressLine1 = null, string? AddressLine2 = null, string? AddressCity = null, string? AddressPostalCode = null, string? AddressRegion = null, string? AddressCountry = null,
-    bool Deactivated = false, DateTimeOffset? CreatedAt = null);
+    bool Deactivated = false, DateTimeOffset? CreatedAt = null, string? TradeName = null, string? TaxRegime = null, string? StateRegistration = null);
 
 /// <summary>A further address of a loaded company.</summary>
 public sealed record LoadAddress(

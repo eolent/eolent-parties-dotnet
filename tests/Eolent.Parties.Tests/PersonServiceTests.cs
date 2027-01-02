@@ -43,10 +43,10 @@ public sealed class PersonServiceTests
         public Task<IReadOnlyList<Guid>> GetDistinctIdsAsync(Guid personId, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<Guid>>([.. Pairs.Where(p => p.PersonAId == personId).Select(static p => p.PersonBId)]);
 
-        public Task<PersonPage> ListAsync(int limit, PersonPosition? after, bool includeDeactivated, CancellationToken cancellationToken)
+        public Task<PersonPage> ListAsync(int limit, PersonPosition? after, bool includeDeactivated, CancellationToken cancellationToken, string? search = null)
             => Task.FromResult(new PersonPage([.. Rows.Where(r => includeDeactivated || r.IsActive).Take(limit)], Rows.Count > limit));
 
-        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken) => Task.FromResult(Rows.Count);
+        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, string? search = null) => Task.FromResult(Rows.Count);
 
         public Func<Guid, Guid?>? Linked { get; set; }
 

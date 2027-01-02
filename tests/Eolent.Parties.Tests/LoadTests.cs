@@ -34,7 +34,8 @@ public abstract class LoadContract : IDisposable
             { "target": "Parties.Company", "from": "firms", "key": ["id"],
               "fields": {
                 "name": { "column": "name" }, "kind": { "column": "kind" }, "registrationNumber": { "column": "reg" }, "taxNumber": { "column": "vat" }, "country": { "column": "country" },
-                "email": { "column": "email" }, "addressLine1": { "column": "street" }, "addressCity": { "column": "city" }, "addressCountry": { "column": "country" } } },
+                "email": { "column": "email" }, "addressLine1": { "column": "street" }, "addressCity": { "column": "city" }, "addressCountry": { "column": "country" },
+                "tradeName": { "column": "trade" }, "taxRegime": { "column": "regime" }, "stateRegistration": { "column": "state" } } },
             { "target": "Parties.CompanyAddress", "from": "places", "key": ["id"],
               "fields": { "companyId": { "ref": "Parties.Company", "column": "firm" }, "line1": { "column": "street" }, "city": { "column": "city" }, "country": { "column": "country" } } },
             { "target": "Parties.Person", "from": "people", "key": ["id"],
@@ -89,8 +90,8 @@ public abstract class LoadContract : IDisposable
 
     private void Write(string table, params object[] rows) => File.WriteAllText(Path.Combine(_folder, table + ".json"), JsonSerializer.Serialize(rows));
 
-    private static object Firm(int id, string name, string? reg = null, string? vat = null, string? country = "CZ", string? email = null, string kind = "legalEntity", string? street = null, string? city = null)
-        => new { id, name, kind, reg, vat, country, email, street, city };
+    private static object Firm(int id, string name, string? reg = null, string? vat = null, string? country = "CZ", string? email = null, string kind = "legalEntity", string? street = null, string? city = null, string? trade = null, string? regime = null, string? state = null)
+        => new { id, name, kind, reg, vat, country, email, street, city, trade, regime, state };
 
     private static object Person(int id, string first, string last, string? email = null) => new { id, first, last, email };
 
@@ -100,7 +101,7 @@ public abstract class LoadContract : IDisposable
     private void WriteSample()
     {
         Write("firms",
-            Firm(1, "Acme", "111", "CZ111", email: "office@acme.example", street: "Long 1", city: "Brno"),
+            Firm(1, "Acme", "111", "CZ111", email: "office@acme.example", street: "Long 1", city: "Brno", trade: "Acme Tools", regime: "simplified", state: "SR-1"),
             Firm(2, "Acme written again", "222", "CZ 111", country: "SK"),
             Firm(3, "No country", "333", country: null),
             Firm(4, "Bad mail", email: "not an address"),
@@ -162,6 +163,7 @@ public abstract class LoadContract : IDisposable
 
         var companies = (await AllAsync<Company>(host)).ToDictionary(static c => c.LegacyId!);
         Assert.Equal(4, companies.Count);
+        Assert.Equal(("Acme Tools", "simplified", "SR-1"), (companies["old:firms:1"].TradeName, companies["old:firms:1"].TaxRegime, companies["old:firms:1"].StateRegistration));
         Assert.Equal(("CZ111", (string?)null), (companies["old:firms:2"].TaxKey, companies["old:firms:2"].TaxClaim));
         Assert.Equal("not an address", companies["old:firms:4"].Email);
         var addresses = await AllAsync<CompanyAddress>(host);

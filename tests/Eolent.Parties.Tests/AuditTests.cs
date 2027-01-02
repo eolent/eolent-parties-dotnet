@@ -34,6 +34,9 @@ public sealed class AuditTests : IDisposable
             email = "quillfeather@example.com",
             phone = "+420700000003",
             note = "Quillnote one",
+            tradeName = "Quilltrade",
+            taxRegime = "Regimeumber",
+            stateRegistration = "SREG70000001",
         });
         var companyUrl = "/api/v1/companies/" + Id(company);
         (company, etag) = await SendAsync(client, HttpMethod.Patch, companyUrl, new
@@ -44,6 +47,9 @@ public sealed class AuditTests : IDisposable
             email = "ravenbrook@example.com",
             phone = "+420700000006",
             note = "Ravennote two",
+            tradeName = "Raventrade",
+            taxRegime = "Regimeochre",
+            stateRegistration = "SREG70000002",
         }, etag);
         (company, etag) = await SendAsync(client, HttpMethod.Post, companyUrl + "/addresses", new { type = "postal", line1 = "Thistlewood Lane 1", line2 = "Annex Vellum", city = "Marrowford", postalCode = "PC70007", region = "Glenmoor", country = "CZ" }, etag);
         var addressUrl = companyUrl + "/addresses/" + company.GetProperty("addresses")[0].GetProperty("id").GetString();
@@ -77,13 +83,14 @@ public sealed class AuditTests : IDisposable
             "Quillfeather", "Ravenbrook", "REG70000001", "REG70000004", "TAX70000002", "TAX70000005", "+420700000003", "+420700000006", "700000003", "700000006", "Quillnote", "Ravennote",
             "Thistlewood", "Vellum", "Marrowford", "PC70007", "Glenmoor", "Bramblegate", "Cobalt", "Ashenvale", "PC70008", "Fenwick", "Cinderpath", "Hollowmere",
             "NUM70000011", "NUM70000012", "NUM70000013", "Kestrelpermit", "Falconpermit", "Isaveth", "Orsolya", "Magistra", "Doctrix", "700000009", "700000010", "Isanote", "Orsonote", "Deputy of", "Envoy of",
+            "Quilltrade", "Raventrade", "Regimeumber", "Regimeochre", "SREG70000001", "SREG70000002",
         ];
         var leaked = given.Where(v => log.Contains(v, StringComparison.OrdinalIgnoreCase)).ToList();
         Assert.True(leaked.Count == 0, "The audit log holds: " + string.Join(", ", leaked));
 
         // The entry still says which property changed.
-        Assert.Subset(Redacted(entries, "Parties.Company", "create"), Paths("name", "registrationNumber", "taxNumber", "taxKey", "taxClaim", "email", "phone", "note"));
-        Assert.Subset(Redacted(entries, "Parties.Company", "update"), Paths("name", "registrationNumber", "taxNumber", "email", "phone", "note"));
+        Assert.Subset(Redacted(entries, "Parties.Company", "create"), Paths("name", "registrationNumber", "taxNumber", "taxKey", "taxClaim", "email", "phone", "note", "tradeName", "taxRegime", "stateRegistration"));
+        Assert.Subset(Redacted(entries, "Parties.Company", "update"), Paths("name", "registrationNumber", "taxNumber", "email", "phone", "note", "tradeName", "taxRegime", "stateRegistration"));
         Assert.Subset(Redacted(entries, "Parties.CompanyAddress", "create"), Paths("line1", "line2", "city", "postalCode", "region"));
         Assert.Subset(Redacted(entries, "Parties.CompanyAddress", "update"), Paths("line1", "line2", "city", "postalCode", "region"));
         Assert.Contains(entries, static e => Is(e, "Parties.CompanyAddress", "delete"));

@@ -101,6 +101,19 @@ public sealed class HttpTests : IDisposable
     }
 
     [Fact]
+    [Trait("requirement", "C1")]
+    public async Task A_company_answers_its_trade_name_tax_regime_and_state_registration()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var created = await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/companies", new { name = "Trader", kind = "legalEntity", tradeName = "Shop", taxRegime = "simplified", stateRegistration = "SR-1" }, idempotencyKey: "tf-1"))));
+        Assert.Equal("Shop", created.GetProperty("tradeName").GetString());
+        var id = created.GetProperty("id").GetString();
+        var etag = (await OkAsync(await client.GetAsync($"/api/v1/companies/{id}"), HttpStatusCode.OK)).Headers.ETag!.Tag;
+        var changed = await PartiesHost.ReadAsync(await OkAsync(await client.SendAsync(Request(HttpMethod.Patch, $"/api/v1/companies/{id}", new { taxRegime = "general" }, etag)), HttpStatusCode.OK));
+        Assert.Equal(("Shop", "general", "SR-1"), (changed.GetProperty("tradeName").GetString(), changed.GetProperty("taxRegime").GetString(), changed.GetProperty("stateRegistration").GetString()));
+    }
+
+    [Fact]
     [Trait("requirement", "X1")]
     [Trait("requirement", "C9")]
     public async Task Every_change_reads_a_partial_application_json_body_as_a_merge_patch()
@@ -256,6 +269,42 @@ public sealed class HttpTests : IDisposable
         var listed = (await PartiesHost.ReadAsync(await client.GetAsync("/api/v1/people"))).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == alone.GetProperty("id").GetString());
         Assert.Equal(0, listed.GetProperty("companyIds").GetArrayLength());
         Assert.Equal(System.Text.Json.JsonValueKind.Null, listed.GetProperty("linkedCompanyId").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("/api/v1/companies")]
+    [InlineData("/api/v1/people")]
+    [Trait("requirement", "P2")]
+    public async Task A_search_says_when_it_is_cut_and_its_pages_are_followed(string url)
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        for (var i = 1; i <= 5; i++)
+        {
+            object body = url.EndsWith("people", StringComparison.Ordinal) ? new { firstName = "Petr " + i, lastName = "Hledany" } : new { name = "Hledany " + i, kind = "legalEntity" };
+            await OkAsync(await client.SendAsync(Request(HttpMethod.Post, url, body, idempotencyKey: "cut" + i)));
+        }
+
+        object other = url.EndsWith("people", StringComparison.Ordinal) ? new { firstName = "Jan", lastName = "Jiny" } : new { name = "Jiny", kind = "legalEntity" };
+        await OkAsync(await client.SendAsync(Request(HttpMethod.Post, url, other, idempotencyKey: "cut0")));
+
+        var query = url + "?q=hledany&limit=2&includeTotal=true&sort=-createdAt";
+        var seen = new System.Collections.Generic.List<string>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var response = await OkAsync(await client.GetAsync(cursor is null ? query : query + "&cursor=" + Uri.EscapeDataString(cursor)), HttpStatusCode.OK);
+            var page = await PartiesHost.ReadAsync(response);
+            Assert.Equal(5, page.GetProperty("totalCount").GetInt32());
+            seen.AddRange(page.GetProperty("items").EnumerateArray().Select(static i => i.GetProperty("id").GetString()!));
+            cursor = page.GetProperty("nextCursor").GetString();
+            pages++;
+        }
+        while (cursor is not null && pages < 10);
+
+        Assert.Equal(3, pages);
+        Assert.Equal(5, seen.Distinct().Count());
+        Assert.Equal(5, seen.Count);
     }
 
     [Fact]
