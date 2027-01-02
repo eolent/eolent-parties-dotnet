@@ -41,9 +41,10 @@ public sealed class PersonService : IPersonLookup
     private readonly TimeProvider _time;
     private readonly IOutbox _outbox;
     private readonly IDistinctConfirmer _confirmer;
+    private readonly IWarnings? _warnings;
 
-    /// <summary>Creates the service.</summary>
-    public PersonService(IPersonStore store, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, IOutbox outbox, IDistinctConfirmer confirmer)
+    /// <summary>Creates the service. Without <paramref name="warnings"/>, only <c>confirmDistinct</c> confirms a namesake.</summary>
+    public PersonService(IPersonStore store, IUnitOfWork unit, IIdGenerator ids, TimeProvider time, IOutbox outbox, IDistinctConfirmer confirmer, IWarnings? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(unit);
@@ -57,6 +58,7 @@ public sealed class PersonService : IPersonLookup
         _time = time;
         _outbox = outbox;
         _confirmer = confirmer;
+        _warnings = warnings;
     }
 
     /// <summary>Creates a person.</summary>
@@ -85,7 +87,7 @@ public sealed class PersonService : IPersonLookup
         var person = new Person { Id = fixedId ?? _ids.NewId(), CreatedAt = now, UpdatedAt = now };
         draft.ApplyTo(person);
         await RefuseEmailAsync(person, cancellationToken).ConfigureAwait(false);
-        await CheckNamesakesAsync(person, request.ConfirmDistinct, cancellationToken).ConfigureAwait(false);
+        await CheckNamesakesAsync(person, WarningRecord.New(person.Id), request.ConfirmDistinct, cancellationToken).ConfigureAwait(false);
         _store.Add(person);
         Publish(Created, person);
         await _unit.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -120,7 +122,7 @@ public sealed class PersonService : IPersonLookup
 
         if (candidate.NameKey != person.NameKey)
         {
-            await CheckNamesakesAsync(candidate, patch.Get("confirmDistinct") == "true", cancellationToken).ConfigureAwait(false);
+            await CheckNamesakesAsync(candidate, WarningRecord.Existing(candidate.Id), patch.Get("confirmDistinct") == "true", cancellationToken).ConfigureAwait(false);
         }
 
         draft.ApplyTo(person);
@@ -224,7 +226,7 @@ public sealed class PersonService : IPersonLookup
     }
 
     // A namesake is refused unless the caller may confirm and did; a confirmed pair is stored in both directions with the user and the time, and the audit log records the rows (P3).
-    private async Task CheckNamesakesAsync(Person person, bool confirm, CancellationToken cancellationToken)
+    private async Task CheckNamesakesAsync(Person person, WarningRecord record, bool confirm, CancellationToken cancellationToken)
     {
         var namesakes = await _store.FindNamesakesAsync(person.NameKey, person.Id, cancellationToken).ConfigureAwait(false);
         if (namesakes.Count == 0)
@@ -239,9 +241,25 @@ public sealed class PersonService : IPersonLookup
             return;
         }
 
+        // Two ways to say that this is a different human (P3): confirmDistinct in the body, or the key of the warning in Eolent-Confirm (spec/warnings.md). The key names the name and the
+        // namesakes that were seen, so another namesake, or another name, is asked again; it is given only to who holds the permission.
         if (!confirm)
         {
-            throw new EolentValidationException([new ValidationItem("Parties.Person.NameExists", "/lastName", null, new Dictionary<string, object?> { ["existingId"] = unconfirmed[0].Id })]);
+            var arguments = new Dictionary<string, object?> { ["existingId"] = unconfirmed[0].Id };
+            var problems = new List<ValidationItem>();
+            if (_warnings is null)
+            {
+                problems.Add(new ValidationItem("Parties.Person.NameExists", "/lastName", null, arguments));
+            }
+            else
+            {
+                await _warnings.AddAsync(problems, record, "Parties.Person.NameExists", [person.NameKey, .. unconfirmed.Select(static n => n.Id).Order()], "/lastName", arguments, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (problems.Count > 0)
+            {
+                throw new EolentValidationException(problems);
+            }
         }
 
         var user = await _confirmer.ConfirmerAsync(cancellationToken).ConfigureAwait(false) ?? throw EolentException.Forbidden();

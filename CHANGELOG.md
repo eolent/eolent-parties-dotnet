@@ -24,6 +24,8 @@ Audit entries written by earlier versions are not changed: the log is append-onl
 
 ### Added
 
+- **A namesake is a warning that a person may confirm** (hub `spec/warnings.md`, PRD P3). The refusal `Parties.Person.NameExists` carries a `confirm` key for who holds `Parties.People.ConfirmDistinct`; the same request with `Eolent-Confirm: <key>` saves the person, records the confirmed pair and lists the warning in the audit entry. `confirmDistinct` works as before. The message no longer names `confirmDistinct`. In an import it stays an error of the row.
+
 - **One VAT number only once per tenant, however it is written** (PRD C6). Tax numbers are also compared in a form that always starts with a country's VAT prefix (`CZ12345678` and `12345678` of a Czech company are one number). A second company is refused with `Parties.Company.TaxNumberExists` and the first company's id, on a create and on a change of the number or the country; the number is stored and returned as typed. The search finds a tax number with and without its prefix, and `filter[duplicateTaxNumber]=true` on the company list shows the companies that share one from before.
 
 - **Further registration numbers of a company** (PRD C8): `vat`, `tax`, `eori`, `lei`, `gln`, `dataBox` and `other`, with `POST`, `PATCH` and `DELETE` under `/api/v1/companies/{companyId}/numbers` (`Parties.Companies.Update`, `If-Match`). The company response carries `numbers`, `CompanyInfo.Numbers` carries them to other modules, the search finds them, and erasure removes them. New codes: `Parties.Company.NumberExists`, `.NumberTypeExists`, `.NumberRaced`, `.NumberTypeRaced`. A `vat` number is compared with every tax number (C6).
