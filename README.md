@@ -51,6 +51,7 @@ The module registers its own model, and the application's context takes it from 
 | `Eolent.Parties` | the module: references the layers below; an application installs this one |
 | `Eolent.Parties.Contracts` | what other modules may use: the lookups and the events. A module that depends on Parties references only this |
 | `Eolent.Parties.Domain`, `.Application`, `.Infrastructure`, `.Api` | the layers (hub ADR 0004) |
+| `Eolent.Parties.Load` | the writers that load an old system's records (hub `spec/load.md`); a load program references it, a web host does not |
 
 ## The contract
 

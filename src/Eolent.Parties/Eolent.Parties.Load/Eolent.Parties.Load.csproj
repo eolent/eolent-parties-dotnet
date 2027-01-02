@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Eolent.Parties.Load</RootNamespace>
+    <Description>The writers that load the records of an old system into the Parties module (hub spec/load.md). Reference it in a load program only, never in a web host.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Eolent.Kernel.Load" />
+    <ProjectReference Include="..\Eolent.Parties.Application\Eolent.Parties.Application.csproj" />
+    <ProjectReference Include="..\Eolent.Parties.Domain\Eolent.Parties.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
