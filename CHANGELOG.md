@@ -22,6 +22,10 @@ The data steps also clear the position of the memberships of people erased befor
 
 Audit entries written by earlier versions are not changed: the log is append-only, so they keep the values they recorded, also those of records that are erased.
 
+### Changed
+
+- **A search of companies and people says when it is cut.** `q` on `GET /api/v1/companies` and `/people` is now a condition of the list: it pages with `cursor` and `nextCursor`, counts with `includeTotal`, and its matches are ordered as the list is, newest first (before: by name, one page, `nextCursor` always `null`). `ListAsync` and `CountAsync` of the stores and services take the search text; `SearchCompaniesAsync` and `SearchPeopleAsync` of the services are removed. The search of the module's Contracts is as before.
+
 ### Added
 
 - **A namesake is a warning that a person may confirm** (hub `spec/warnings.md`, PRD P3). The refusal `Parties.Person.NameExists` carries a `confirm` key for who holds `Parties.People.ConfirmDistinct`; the same request with `Eolent-Confirm: <key>` saves the person, records the confirmed pair and lists the warning in the audit entry. `confirmDistinct` works as before. The message no longer names `confirmDistinct`. In an import it stays an error of the row.

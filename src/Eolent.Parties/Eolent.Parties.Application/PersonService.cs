@@ -167,15 +167,11 @@ public sealed class PersonService : IPersonLookup
     }
 
     /// <summary>A page of the list.</summary>
-    public Task<PersonPage> ListAsync(int limit, PersonPosition? after, bool includeDeactivated, CancellationToken cancellationToken)
-        => _store.ListAsync(limit, after, includeDeactivated, cancellationToken);
+    public Task<PersonPage> ListAsync(int limit, PersonPosition? after, bool includeDeactivated, CancellationToken cancellationToken, string? search = null)
+        => _store.ListAsync(limit, after, includeDeactivated, cancellationToken, search);
 
     /// <summary>How many people the current tenant has.</summary>
-    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken) => _store.CountAsync(includeDeactivated, cancellationToken);
-
-    /// <summary>The people found by a text, for the list operation.</summary>
-    public Task<IReadOnlyList<Person>> SearchPeopleAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken)
-        => _store.SearchAsync(text, limit, includeDeactivated, cancellationToken);
+    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, string? search = null) => _store.CountAsync(includeDeactivated, cancellationToken, search);
 
     /// <summary>The id of the company of kind <c>naturalPerson</c> that is the same human (C4), or null.</summary>
     public Task<Guid?> FindLinkedCompanyAsync(Guid personId, CancellationToken cancellationToken) => _store.FindLinkedCompanyAsync(personId, cancellationToken);

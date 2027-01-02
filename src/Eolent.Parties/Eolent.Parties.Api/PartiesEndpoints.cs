@@ -361,12 +361,6 @@ public static class PartiesEndpoints
         }
 
         var onlyDuplicates = duplicates[0] == "true";
-        if (request.Search is { } text)
-        {
-            var found = await service.SearchCompaniesAsync(text, request.Limit, includeDeactivated, context.RequestAborted, onlyDuplicates).ConfigureAwait(false);
-            return Results.Json(new CompanyListResponse([.. found.Select(Show)], null));
-        }
-
         CompanyPosition? after = null;
         if (request.Cursor is not null)
         {
@@ -380,8 +374,8 @@ public static class PartiesEndpoints
             after = new CompanyPosition(created, id);
         }
 
-        int? total = request.IncludeTotal ? await service.CountAsync(includeDeactivated, context.RequestAborted, onlyDuplicates).ConfigureAwait(false) : null;
-        var page = await service.ListAsync(request.Limit, after, includeDeactivated, context.RequestAborted, onlyDuplicates).ConfigureAwait(false);
+        int? total = request.IncludeTotal ? await service.CountAsync(includeDeactivated, context.RequestAborted, onlyDuplicates, request.Search).ConfigureAwait(false) : null;
+        var page = await service.ListAsync(request.Limit, after, includeDeactivated, context.RequestAborted, onlyDuplicates, request.Search).ConfigureAwait(false);
         string? next = null;
         if (page.HasMore)
         {

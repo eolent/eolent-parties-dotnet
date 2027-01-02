@@ -308,6 +308,42 @@ public sealed class HttpTests : IDisposable
         Assert.Equal(System.Text.Json.JsonValueKind.Null, listed.GetProperty("linkedCompanyId").ValueKind);
     }
 
+    [Theory]
+    [InlineData("/api/v1/companies")]
+    [InlineData("/api/v1/people")]
+    [Trait("requirement", "P2")]
+    public async Task A_search_says_when_it_is_cut_and_its_pages_are_followed(string url)
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        for (var i = 1; i <= 5; i++)
+        {
+            object body = url.EndsWith("people", StringComparison.Ordinal) ? new { firstName = "Petr " + i, lastName = "Hledany" } : new { name = "Hledany " + i, kind = "legalEntity" };
+            await OkAsync(await client.SendAsync(Request(HttpMethod.Post, url, body, idempotencyKey: "cut" + i)));
+        }
+
+        object other = url.EndsWith("people", StringComparison.Ordinal) ? new { firstName = "Jan", lastName = "Jiny" } : new { name = "Jiny", kind = "legalEntity" };
+        await OkAsync(await client.SendAsync(Request(HttpMethod.Post, url, other, idempotencyKey: "cut0")));
+
+        var query = url + "?q=hledany&limit=2&includeTotal=true&sort=-createdAt";
+        var seen = new System.Collections.Generic.List<string>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var response = await OkAsync(await client.GetAsync(cursor is null ? query : query + "&cursor=" + Uri.EscapeDataString(cursor)), HttpStatusCode.OK);
+            var page = await PartiesHost.ReadAsync(response);
+            Assert.Equal(5, page.GetProperty("totalCount").GetInt32());
+            seen.AddRange(page.GetProperty("items").EnumerateArray().Select(static i => i.GetProperty("id").GetString()!));
+            cursor = page.GetProperty("nextCursor").GetString();
+            pages++;
+        }
+        while (cursor is not null && pages < 10);
+
+        Assert.Equal(3, pages);
+        Assert.Equal(5, seen.Distinct().Count());
+        Assert.Equal(5, seen.Count);
+    }
+
     [Fact]
     [Trait("requirement", "P2")]
     [Trait("requirement", "C4")]
