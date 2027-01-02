@@ -59,10 +59,10 @@ public sealed class CompanyServiceTests
         public Task<Guid?> FindByPersonAsync(Guid personId, Guid? except, CancellationToken cancellationToken)
             => Task.FromResult(Rows.FirstOrDefault(r => r.PersonId == personId && r.Id != except)?.Id);
 
-        public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
+        public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false, string? search = null)
             => Task.FromResult(new CompanyPage([.. Rows.Where(r => includeDeactivated || r.IsActive).OrderByDescending(static r => r.CreatedAt).Take(limit)], Rows.Count > limit));
 
-        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => Task.FromResult(Rows.Count(r => includeDeactivated || r.IsActive));
+        public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false, string? search = null) => Task.FromResult(Rows.Count(r => includeDeactivated || r.IsActive));
 
         public void Add(Company company) => Rows.Add(company);
 

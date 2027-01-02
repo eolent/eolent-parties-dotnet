@@ -22,6 +22,10 @@ The data steps also clear the position of the memberships of people erased befor
 
 Audit entries written by earlier versions are not changed: the log is append-only, so they keep the values they recorded, also those of records that are erased.
 
+### Changed
+
+- **A search of companies and people says when it is cut.** `q` on `GET /api/v1/companies` and `/people` is now a condition of the list: it pages with `cursor` and `nextCursor`, counts with `includeTotal`, and its matches are ordered as the list is, newest first (before: by name, one page, `nextCursor` always `null`). `ListAsync` and `CountAsync` of the stores and services take the search text; `SearchCompaniesAsync` and `SearchPeopleAsync` of the services are removed. The search of the module's Contracts is as before.
+
 ### Added
 
 - **One VAT number only once per tenant, however it is written** (PRD C6). Tax numbers are also compared in a form that always starts with a country's VAT prefix (`CZ12345678` and `12345678` of a Czech company are one number). A second company is refused with `Parties.Company.TaxNumberExists` and the first company's id, on a create and on a change of the number or the country; the number is stored and returned as typed. The search finds a tax number with and without its prefix, and `filter[duplicateTaxNumber]=true` on the company list shows the companies that share one from before.

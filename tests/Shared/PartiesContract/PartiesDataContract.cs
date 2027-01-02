@@ -149,6 +149,16 @@ public abstract class PartiesDataContract
         Assert.Equal(["Acme Corp"], (await store.SearchAsync("11 111 111", 10, false, CancellationToken.None)).Select(static c => c.Name));
         Assert.Equal(["Acme Corp"], (await store.SearchAsync("INFO@ACME.EXAMPLE", 10, false, CancellationToken.None)).Select(static c => c.Name));
         Assert.Empty(await store.SearchAsync("  ", 10, false, CancellationToken.None));
+
+        // The list with a search: the same matches, page after page (newest first), and counted.
+        var first = await store.ListAsync(1, null, true, CancellationToken.None, search: "Acme");
+        Assert.True(first.HasMore);
+        var second = await store.ListAsync(1, new CompanyPosition(first.Items[0].CreatedAt, first.Items[0].Id), true, CancellationToken.None, search: "Acme");
+        Assert.False(second.HasMore);
+        Assert.Equal(["Acme Closed", "Acme Corp"], first.Items.Concat(second.Items).Select(static c => c.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(2, await store.CountAsync(true, CancellationToken.None, search: "Acme"));
+        Assert.Equal(1, await store.CountAsync(false, CancellationToken.None, search: "INFO@ACME.EXAMPLE"));
+        Assert.Empty((await store.ListAsync(10, null, false, CancellationToken.None, search: "  ")).Items);
         Assert.Equal(["Acme Corp", "Beta Ltd"], (await store.ListAsync(10, null, false, CancellationToken.None)).Items.Select(static c => c.Name).Order(StringComparer.Ordinal));
         var page = await store.ListAsync(1, null, false, CancellationToken.None);
         Assert.True(page.HasMore);
@@ -282,6 +292,11 @@ public abstract class PartiesDataContract
             Assert.Equal([second.Id], await store.GetDistinctIdsAsync(first.Id, CancellationToken.None));
             Assert.Equal(2, (await store.SearchAsync("NOWAK jan", 10, false, CancellationToken.None)).Count);
             Assert.Empty(await store.SearchAsync("svoboda", 10, false, CancellationToken.None));
+
+            var page = await store.ListAsync(1, null, false, CancellationToken.None, "NOWAK jan");
+            Assert.True(page.HasMore);
+            Assert.False((await store.ListAsync(1, new PersonPosition(page.Items[0].CreatedAt, page.Items[0].Id), false, CancellationToken.None, "NOWAK jan")).HasMore);
+            Assert.Equal(2, await store.CountAsync(false, CancellationToken.None, "NOWAK jan"));
         }
     }
 

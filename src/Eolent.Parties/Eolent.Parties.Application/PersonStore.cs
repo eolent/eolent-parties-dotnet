@@ -37,11 +37,11 @@ public interface IPersonStore
     /// <summary>The ids of the people confirmed as different humans from this one (both directions are stored).</summary>
     Task<IReadOnlyList<Guid>> GetDistinctIdsAsync(Guid personId, CancellationToken cancellationToken);
 
-    /// <summary>A page of the current tenant's people, newest first.</summary>
-    Task<PersonPage> ListAsync(int limit, PersonPosition? after, bool includeDeactivated, CancellationToken cancellationToken);
+    /// <summary>A page of the current tenant's people, newest first. With <paramref name="search"/> (the list's <c>q</c>), only those it finds.</summary>
+    Task<PersonPage> ListAsync(int limit, PersonPosition? after, bool includeDeactivated, CancellationToken cancellationToken, string? search = null);
 
-    /// <summary>How many people the current tenant has.</summary>
-    Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken);
+    /// <summary>How many people the current tenant has, with <paramref name="search"/> how many it finds.</summary>
+    Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, string? search = null);
 
     /// <summary>The id of the company of kind <c>naturalPerson</c> linked to this person, or null (C4).</summary>
     Task<Guid?> FindLinkedCompanyAsync(Guid personId, CancellationToken cancellationToken);
