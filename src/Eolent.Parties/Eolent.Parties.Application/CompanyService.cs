@@ -335,15 +335,11 @@ public sealed class CompanyService : ICompanyLookup
     }
 
     /// <summary>A page of the list.</summary>
-    public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
-        => _store.ListAsync(limit, after, includeDeactivated, cancellationToken, duplicateTaxNumber);
-
-    /// <summary>The companies found by a text, for the list operation (the lookup returns the facts other modules may keep instead).</summary>
-    public Task<IReadOnlyList<Company>> SearchCompaniesAsync(string text, int limit, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false)
-        => _store.SearchAsync(text, limit, includeDeactivated, cancellationToken, duplicateTaxNumber);
+    public Task<CompanyPage> ListAsync(int limit, CompanyPosition? after, bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false, string? search = null)
+        => _store.ListAsync(limit, after, includeDeactivated, cancellationToken, duplicateTaxNumber, search);
 
     /// <summary>How many companies the current tenant has.</summary>
-    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false) => _store.CountAsync(includeDeactivated, cancellationToken, duplicateTaxNumber);
+    public Task<int> CountAsync(bool includeDeactivated, CancellationToken cancellationToken, bool duplicateTaxNumber = false, string? search = null) => _store.CountAsync(includeDeactivated, cancellationToken, duplicateTaxNumber, search);
 
     /// <inheritdoc />
     public async Task<CompanyInfo?> GetAsync(Guid id, CancellationToken cancellationToken)
