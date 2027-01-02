@@ -55,6 +55,56 @@ public sealed class HttpTests : IDisposable
     }
 
     [Fact]
+    [Trait("requirement", "P3")]
+    public async Task A_namesake_is_a_warning_that_is_confirmed_by_its_key()
+    {
+        var client = _host.Client(PartiesHost.Admin);
+        var body = new { firstName = "Vera", lastName = "Dvojata" };
+        await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/people", body, idempotencyKey: "w1")));
+
+        async Task<string?> KeyAsync(HttpClient caller, string idempotencyKey, string? confirm = null)
+        {
+            var request = Request(HttpMethod.Post, "/api/v1/people", body, idempotencyKey: idempotencyKey);
+            if (confirm is not null)
+            {
+                request.Headers.Add("Eolent-Confirm", confirm);
+            }
+
+            var response = await OkAsync(await caller.SendAsync(request), HttpStatusCode.BadRequest);
+            var item = (await PartiesHost.ReadAsync(response)).GetProperty("errors")[0];
+            Assert.Equal("Parties.Person.NameExists", item.GetProperty("code").GetString());
+            return item.TryGetProperty("confirm", out var key) ? key.GetString() : null;
+        }
+
+        var seen = await KeyAsync(client, "w2");
+        Assert.NotNull(seen);
+        Assert.Equal(seen, await KeyAsync(client, "w3", "not-the-key"));
+
+        // Who may not confirm gets no key, and a key sent anyway does not count.
+        var clerk = _host.Client(PartiesHost.PeopleClerk);
+        Assert.Null(await KeyAsync(clerk, "w4"));
+        Assert.Null(await KeyAsync(clerk, "w5", seen));
+
+        // Another namesake was added since: the old key no longer names what there is, so it is asked again.
+        await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/people", new { body.firstName, body.lastName, confirmDistinct = true }, idempotencyKey: "w6")));
+        var now = await KeyAsync(client, "w7", seen);
+        Assert.NotEqual(seen, now);
+
+        var confirmed = Request(HttpMethod.Post, "/api/v1/people", body, idempotencyKey: "w8");
+        confirmed.Headers.Add("Eolent-Confirm", now!);
+        await OkAsync(await client.SendAsync(confirmed));
+
+        // A change of a name is warned and confirmed the same way.
+        var created = await OkAsync(await client.SendAsync(Request(HttpMethod.Post, "/api/v1/people", new { firstName = "Vera", lastName = "Jina" }, idempotencyKey: "w9")));
+        var url = "/api/v1/people/" + (await PartiesHost.ReadAsync(created)).GetProperty("id").GetString();
+        var tag = created.Headers.ETag!.Tag;
+        var refused = await OkAsync(await client.SendAsync(Request(HttpMethod.Patch, url, new { body.lastName }, tag, contentType: "application/merge-patch+json")), HttpStatusCode.BadRequest);
+        var change = Request(HttpMethod.Patch, url, new { body.lastName }, tag, contentType: "application/merge-patch+json");
+        change.Headers.Add("Eolent-Confirm", (await PartiesHost.ReadAsync(refused)).GetProperty("errors")[0].GetProperty("confirm").GetString());
+        await OkAsync(await client.SendAsync(change), HttpStatusCode.OK);
+    }
+
+    [Fact]
     [Trait("requirement", "X1")]
     public async Task A_change_needs_the_version_the_user_saw_and_a_stale_one_is_refused()
     {

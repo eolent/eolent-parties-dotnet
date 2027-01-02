@@ -64,6 +64,14 @@ public sealed class AuditTests : IDisposable
         // A namesake, confirmed: its own audit rows.
         await SendAsync(client, HttpMethod.Post, "/api/v1/people", new { firstName = "Orsolya", lastName = "Ravenbrook", confirmDistinct = true });
 
+        // Confirmed by the key of the warning instead: the entry of the person says which warning was passed.
+        using var refused = await client.PostAsync("/api/v1/people", PartiesHost.Json(new { firstName = "Orsolya", lastName = "Ravenbrook" }));
+        using var warned = new HttpRequestMessage(HttpMethod.Post, "/api/v1/people") { Content = PartiesHost.Json(new { firstName = "Orsolya", lastName = "Ravenbrook" }) };
+        warned.Headers.Add("Eolent-Confirm", (await PartiesHost.ReadAsync(refused)).GetProperty("errors")[0].GetProperty("confirm").GetString());
+        warned.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var saved = await client.SendAsync(warned);
+        Assert.Equal(System.Net.HttpStatusCode.Created, saved.StatusCode);
+
         (company, etag) = await SendAsync(client, HttpMethod.Patch, companyUrl, new { personId = Id(person) }, etag);
         var names = await SendAsync(client, HttpMethod.Post, "/api/v1/relationship-names/starting-set", null);
         var (membership, memberTag) = await SendAsync(client, HttpMethod.Post, "/api/v1/memberships", new { companyId = Id(company), personId = Id(person), relationshipNameId = Id(names.Body.GetProperty("items")[0]), validFrom = "2026-01-01", position = "Deputy of Isaveth" });
@@ -94,6 +102,7 @@ public sealed class AuditTests : IDisposable
         Assert.Subset(Redacted(entries, "Parties.Membership", "create"), Paths("position"));
         Assert.Subset(Redacted(entries, "Parties.Membership", "update"), Paths("position"));
         Assert.Contains(entries, static e => Is(e, "Parties.PersonDistinctPair", "create"));
+        Assert.Contains(entries, static e => Is(e, "Parties.Person", "create") && e.TryGetProperty("confirmed", out var passed) && passed[0].GetProperty("code").GetString() == "Parties.Person.NameExists");
 
         // What is not a personal fact stays readable.
         Assert.Contains("naturalPerson", log, StringComparison.Ordinal);
